@@ -58,6 +58,9 @@ class _FeedScreenState extends State<FeedScreen> {
           'feed_item_id': item['id'], 'movement_type': 'purchase',
           'quantity_kg': '0', 'quantity_sacks': sacks.toStringAsFixed(3),
           'unit_cost': (cost / sacks).toStringAsFixed(4),
+          'total_cost': cost.toStringAsFixed(2),
+          'usd_cup_rate_snapshot': prefs.getDouble('eltoque_usd_cup')?.toStringAsFixed(4),
+          'amount_usd_snapshot': currency == 'USD' ? cost.toStringAsFixed(2) : (prefs.getDouble('eltoque_usd_cup') == null ? null : (cost / prefs.getDouble('eltoque_usd_cup')!).toStringAsFixed(2)),
           'currency': currency, 'occurred_at': now, 'note': 'Entrada de $sacks sacos',
         });
       });
@@ -107,6 +110,7 @@ class _FeedScreenState extends State<FeedScreen> {
           feedItemId: item['id'] as int,
           quantitySacks: quantity.text.replaceAll(',', '.'),
           deliveredAt: DateTime.now(),
+          usdCupRate: (await SharedPreferences.getInstance()).getDouble('eltoque_usd_cup'),
         );
         if (mounted) {
           setState(() {});
@@ -155,7 +159,9 @@ class _FeedScreenState extends State<FeedScreen> {
         await txn.insert('feed_movements', {
           'feed_item_id': id, 'movement_type': 'opening_balance',
           'quantity_kg': '0', 'quantity_sacks': count.toStringAsFixed(3),
-          'unit_cost': perSack.toStringAsFixed(4), 'currency': currency,
+          'unit_cost': perSack.toStringAsFixed(4), 'total_cost': cost.toStringAsFixed(2),
+          'usd_cup_rate_snapshot': prefs.getDouble('eltoque_usd_cup')?.toStringAsFixed(4),
+          'amount_usd_snapshot': currency == 'USD' ? cost.toStringAsFixed(2) : (prefs.getDouble('eltoque_usd_cup') == null ? null : (cost / prefs.getDouble('eltoque_usd_cup')!).toStringAsFixed(2)), 'currency': currency,
           'occurred_at': now, 'note': 'Existencia inicial: $count sacos',
         });
       });
