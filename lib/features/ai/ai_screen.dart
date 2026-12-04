@@ -121,6 +121,8 @@ class _AiScreenState extends State<AiScreen> {
         final recentKg = data['recent_kg'] as double;
         final previousKg = data['previous_kg'] as double;
         final recentSacks = data['recent_sacks'] as double;
+        final recentCost = data['recent_cost'] as double;
+        final previousCost = data['previous_cost'] as double;
         final hasData = data['has_data'] as bool;
         final recommendations = <_Recommendation>[];
 
