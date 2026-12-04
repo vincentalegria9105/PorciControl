@@ -20,10 +20,15 @@ class _FarmScreenState extends State<FarmScreen> {
     final value = double.tryParse(lot['purchase_price'] as String? ?? '0') ?? 0;
     final from = lot['purchase_currency'] as String? ?? 'USD';
     var shown = value;
-    if (_exchangeRate != null && from != _displayCurrency) {
-      shown = from == 'USD' ? value * _exchangeRate! : value / _exchangeRate!;
+    var currency = _displayCurrency;
+    if (from != _displayCurrency) {
+      if (_exchangeRate == null) {
+        currency = from;
+      } else {
+        shown = from == 'USD' ? value * _exchangeRate! : value / _exchangeRate!;
+      }
     }
-    return '${shown.toStringAsFixed(2)} $_displayCurrency';
+    return '${shown.toStringAsFixed(2)} $currency';
   }
 
   Future<List<Map<String, Object?>>> _loadLots() async {
