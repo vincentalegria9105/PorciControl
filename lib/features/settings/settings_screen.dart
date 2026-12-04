@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/models/measurement_and_money.dart';
 import '../../core/services/theme_controller.dart';
+import '../../core/services/currency_controller.dart';
 import '../../core/services/el_toque_rate_service.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -82,7 +83,7 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
   Future<void> _saveCurrency(CurrencyCode? value) async {
     if (value == null) return;
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_currencyKey, value.name);
+    await CurrencyController.instance.setCurrency(value.name);
     if (mounted) setState(() => _currency = value);
   }
 
