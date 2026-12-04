@@ -35,8 +35,10 @@ class _FinanceScreenState extends State<FinanceScreen> {
 
   Future<Map<String, Object?>> _loadReport() async {
     final prefs = await SharedPreferences.getInstance();
-    final currency = prefs.getString('display_currency') == 'cup' ? 'CUP' : 'USD';
+    final requestedCurrency = prefs.getString('display_currency') == 'cup' ? 'CUP' : 'USD';
     final currentRate = prefs.getDouble('eltoque_usd_cup');
+    // Never label unconverted USD values as CUP when no exchange rate is cached.
+    final currency = requestedCurrency == 'CUP' && (currentRate == null || currentRate <= 0) ? 'USD' : requestedCurrency;
     final db = await AppDatabase.instance.database;
 
     // One source per real operation: financial_transactions for sales/lot expenses,
