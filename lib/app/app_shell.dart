@@ -7,6 +7,7 @@ import '../features/farm/farm_screen.dart';
 import '../features/feed/feed_screen.dart';
 import '../features/finance/finance_screen.dart';
 import '../features/settings/settings_screen.dart';
+import '../core/services/theme_controller.dart';
 
 class AppShell extends StatefulWidget {
   const AppShell({super.key});
@@ -16,6 +17,12 @@ class AppShell extends StatefulWidget {
 
 class _AppShellState extends State<AppShell> {
   int _selectedIndex = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    ThemeController.instance.load();
+  }
 
   late final List<Widget> _pages = [
     DashboardScreen(onNavigate: (index) => setState(() => _selectedIndex = index)),
