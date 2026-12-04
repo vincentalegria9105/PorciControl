@@ -104,16 +104,17 @@ class _FinanceScreenState extends State<FinanceScreen> {
       final amount = _number(movement['total_cost']) ?? 0;
       final shown = inDisplayCurrency(amount, movement['currency'], movement['amount_usd_snapshot'], movement['usd_cup_rate_snapshot']);
       final consumed = type == 'consumption';
-      if (type == 'purchase' && shown != null) feedPurchases += shown;
+      final purchased = type == 'purchase';
+      if (purchased && shown != null) feedPurchases += shown;
       rows.add({
         'date': movement['occurred_at']?.toString() ?? '',
-        'type': consumed ? 'Consumo de alimento' : 'Compra de alimento',
+        'type': consumed ? 'Consumo de alimento' : (purchased ? 'Compra de alimento' : 'Inventario inicial'),
         'detail': movement['feed_name']?.toString() ?? 'Alimento',
         'amount': amount,
         'currency': movement['currency']?.toString() ?? 'USD',
         'shown': shown,
-        'counted': type == 'purchase',
-        'series': type == 'purchase' ? 'feed' : 'consumption',
+        'counted': purchased,
+        'series': purchased ? 'feed' : 'consumption',
       });
     }
 
@@ -241,7 +242,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
               Row(children: [
                 Expanded(child: _SummaryTile(title: 'Compras de alimentos', value: feed, currency: currency, icon: Icons.grass_rounded, color: const Color(0xFF4D9BCB))),
                 const SizedBox(width: 10),
-                Expanded(child: _SummaryTile(title: 'Gastos de lotes', value: lot + other, currency: currency, icon: Icons.receipt_long_rounded, color: _gold)),
+                Expanded(child: _SummaryTile(title: 'Otros gastos', value: lot + other, currency: currency, icon: Icons.receipt_long_rounded, color: _gold)),
               ]),
               const SizedBox(height: 18),
               const Text('Rendimiento · últimos 6 meses', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
