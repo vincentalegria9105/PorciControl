@@ -98,6 +98,64 @@ class _FeedScreenState extends State<FeedScreen> {
     totalCost.dispose();
   }
 
+  Future<void> _addMillingExpense() async {
+    final amount = TextEditingController();
+    final description = TextEditingController(text: 'Pago de molienda');
+    final key = GlobalKey<FormState>();
+    final prefs = await SharedPreferences.getInstance();
+    final currency = prefs.getString('display_currency') == 'cup' ? 'CUP' : 'USD';
+    final rate = prefs.getDouble('eltoque_usd_cup');
+    if (!mounted) return;
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Registrar pago de molienda'),
+        content: Form(
+          key: key,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            TextFormField(controller: description, decoration: const InputDecoration(labelText: 'Concepto')),
+            const SizedBox(height: 10),
+            TextFormField(
+              controller: amount,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: InputDecoration(labelText: 'Importe pagado ($currency)'),
+              validator: _positiveNumber,
+            ),
+            const SizedBox(height: 8),
+            const Text('Este registro es un gasto de servicio. No añade sacos ni modifica el inventario.', style: TextStyle(fontSize: 12)),
+          ]),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
+          FilledButton(onPressed: () { if (key.currentState!.validate()) Navigator.pop(ctx, true); }, child: const Text('Guardar gasto')),
+        ],
+      ),
+    );
+    if (saved == true) {
+      final value = double.parse(amount.text.replaceAll(',', '.'));
+      final now = DateTime.now().toIso8601String();
+      final db = await AppDatabase.instance.database;
+      await db.insert('financial_transactions', {
+        'kind': 'expense',
+        'category': 'feed_milling',
+        'description': description.text.trim().isEmpty ? 'Pago de molienda' : description.text.trim(),
+        'amount': value.toStringAsFixed(2),
+        'currency': currency,
+        'usd_cup_rate_snapshot': rate?.toStringAsFixed(4),
+        'amount_usd_snapshot': currency == 'USD' ? value.toStringAsFixed(2) : (rate == null ? null : (value / rate).toStringAsFixed(2)),
+        'occurred_at': now,
+        'related_type': 'milling',
+        'created_at': now,
+      });
+      if (mounted) {
+        setState(() {});
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Pago de molienda registrado como gasto, sin alterar los sacos.')));
+      }
+    }
+    amount.dispose();
+    description.dispose();
+  }
+
   Future<void> _registerDelivery(Map<String, Object?> item) async {
     final db = await AppDatabase.instance.database;
     final lots = await db.query('lots', where: 'archived = 0', orderBy: 'name');
@@ -211,7 +269,7 @@ class _FeedScreenState extends State<FeedScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Alimentación e inventario')),
+      appBar: AppBar(title: const Text('Alimentación e inventario'), actions: [IconButton(tooltip: 'Registrar pago de molienda', onPressed: _addMillingExpense, icon: const Icon(Icons.factory_outlined))]),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _addFeed,
         icon: const Icon(Icons.add_rounded),
