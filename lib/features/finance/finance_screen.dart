@@ -106,6 +106,18 @@ class _FinanceScreenState extends State<FinanceScreen> {
     amount.dispose();
   }
 
+  String _rowAmount(Map<String, Object?> row, String currency, double? rate) {
+    final usd = double.tryParse(row['usd'] as String? ?? '');
+    if (usd != null) return '${(currency == 'CUP' && rate != null ? usd * rate : usd).toStringAsFixed(2)} $currency';
+    final amount = double.tryParse(row['amount'] as String? ?? '0') ?? 0;
+    final from = row['currency'] as String? ?? 'USD';
+    if (rate != null && from != currency) {
+      final converted = from == 'USD' ? amount * rate : amount / rate;
+      return '${converted.toStringAsFixed(2)} $currency';
+    }
+    return '${amount.toStringAsFixed(2)} $from';
+  }
+
   String _date(Object? value) {
     final parsed = DateTime.tryParse(value as String? ?? '');
     if (parsed == null) return '—';
@@ -161,7 +173,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
                   DataCell(Text(r['type'] as String)),
                   DataCell(Text(r['item'] as String? ?? '—')),
                   DataCell(Text(r['lot'] as String? ?? '—')),
-                  DataCell(Text('${r['amount']} ${r['currency']}')),
+                  DataCell(Text(_rowAmount(r, currency, report['rate'] as double?))),
                 ])).toList(),
               ))),
             const SizedBox(height: 8),
