@@ -13,7 +13,7 @@ class AppDatabase {
     final root = await getDatabasesPath();
     _database = await openDatabase(
       p.join(root, 'porcicontrol.db'),
-      version: 2,
+      version: 3,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -24,6 +24,14 @@ class AppDatabase {
           await db.execute("ALTER TABLE feed_movements ADD COLUMN quantity_sacks TEXT NOT NULL DEFAULT '0'");
           await db.execute("ALTER TABLE feeding_deliveries ADD COLUMN quantity_sacks TEXT NOT NULL DEFAULT '0'");
         }
+        if (oldVersion < 3) {
+          await db.execute("ALTER TABLE lots ADD COLUMN declared_animal_count INTEGER NOT NULL DEFAULT 0");
+          await db.execute("ALTER TABLE lots ADD COLUMN purchase_price TEXT NOT NULL DEFAULT '0'");
+          await db.execute("ALTER TABLE lots ADD COLUMN purchase_currency TEXT NOT NULL DEFAULT 'USD'");
+          await db.execute("ALTER TABLE feed_movements ADD COLUMN total_cost TEXT NOT NULL DEFAULT '0'");
+          await db.execute("ALTER TABLE feed_movements ADD COLUMN usd_cup_rate_snapshot TEXT");
+          await db.execute("ALTER TABLE feed_movements ADD COLUMN amount_usd_snapshot TEXT");
+        }
       },
       onCreate: (db, version) async {
         await db.execute('''
@@ -33,6 +41,9 @@ class AppDatabase {
             breed TEXT,
             start_date TEXT NOT NULL,
             notes TEXT,
+            declared_animal_count INTEGER NOT NULL DEFAULT 0,
+            purchase_price TEXT NOT NULL DEFAULT '0',
+            purchase_currency TEXT NOT NULL DEFAULT 'USD',
             created_at TEXT NOT NULL,
             archived INTEGER NOT NULL DEFAULT 0
           )
@@ -75,6 +86,9 @@ class AppDatabase {
             quantity_kg TEXT NOT NULL,
             quantity_sacks TEXT NOT NULL DEFAULT '0',
             unit_cost TEXT NOT NULL DEFAULT '0',
+            total_cost TEXT NOT NULL DEFAULT '0',
+            usd_cup_rate_snapshot TEXT,
+            amount_usd_snapshot TEXT,
             currency TEXT NOT NULL DEFAULT 'USD',
             reference_id TEXT,
             occurred_at TEXT NOT NULL,
@@ -216,6 +230,7 @@ class AppDatabase {
     required int feedItemId,
     required String quantitySacks,
     required DateTime deliveredAt,
+    double? usdCupRate,
     String? note,
   }) async {
     final quantity = double.tryParse(quantitySacks);
@@ -236,6 +251,9 @@ class AppDatabase {
         'quantity_kg': '0',
         'quantity_sacks': (-quantity).toStringAsFixed(3),
         'unit_cost': averageCost,
+        'total_cost': (quantity * (double.tryParse(averageCost) ?? 0)).toStringAsFixed(2),
+        'usd_cup_rate_snapshot': usdCupRate?.toStringAsFixed(4),
+        'amount_usd_snapshot': item['currency'] == 'USD' ? (quantity * (double.tryParse(averageCost) ?? 0)).toStringAsFixed(2) : (usdCupRate == null ? null : (quantity * (double.tryParse(averageCost) ?? 0) / usdCupRate).toStringAsFixed(2)),
         'currency': item['currency'],
         'occurred_at': deliveredAt.toIso8601String(),
         'note': note,
