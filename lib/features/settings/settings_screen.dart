@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/models/measurement_and_money.dart';
+import '../../core/services/theme_controller.dart';
 import '../../core/services/el_toque_rate_service.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -27,6 +28,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   double? _cupPerUsd;
   DateTime? _rateDate;
   bool _loading = true;
+  String _appearance = 'system';
   bool _refreshing = false;
   String? _message;
   final _tokenController = TextEditingController();
@@ -51,12 +53,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final savedCurrency = prefs.getString(_currencyKey);
     final savedRate = prefs.getDouble(_rateKey);
     final savedDate = prefs.getString(_rateDateKey);
+    final appearance = prefs.getString('appearance_mode') ?? 'system';
     if (!mounted) return;
     setState(() {
       _weightUnit = savedWeight == 'pounds' ? WeightUnit.pounds : WeightUnit.kilograms;
       _currency = savedCurrency == 'cup' ? CurrencyCode.cup : CurrencyCode.usd;
       _cupPerUsd = savedRate;
       _rateDate = savedDate == null ? null : DateTime.tryParse(savedDate);
+      _appearance = appearance;
       _loading = false;
     });
   }
@@ -136,6 +140,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
       body: ListView(
         padding: const EdgeInsets.all(18),
         children: [
+          const Text('Apariencia', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 8),
+          SegmentedButton<String>(segments: const [ButtonSegment(value: 'light', label: Text('Claro')), ButtonSegment(value: 'amoled', label: Text('AMOLED')), ButtonSegment(value: 'system', label: Text('Sistema'))], selected: {_appearance}, onSelectionChanged: (v) async { await ThemeController.instance.setAppearance(v.first); if (mounted) setState(() => _appearance = v.first); }),
+          const SizedBox(height: 26),
           const Text('Unidades de peso', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
           const SizedBox(height: 6),
           const Text('Los pesos se guardan internamente en kilogramos para mantener cálculos consistentes.'),
