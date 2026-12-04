@@ -151,11 +151,8 @@ class _FinanceScreenState extends State<FinanceScreen> {
   }
 
   String _amount(Map<String, Object?> row, String currency, double? rate) {
-    final usd = row['usd'] as double?;
-    if (usd != null) {
-      final shown = currency == 'CUP' && rate != null ? usd * rate : usd;
-      return '${shown.toStringAsFixed(2)} $currency';
-    }
+    final shown = row['shown'] as double?;
+    if (shown != null) return '${shown.toStringAsFixed(2)} $currency';
     return '${(row['amount'] as double).toStringAsFixed(2)} ${row['currency']}';
   }
 
