@@ -1,0 +1,178 @@
+import 'package:flutter/material.dart';
+
+import '../../core/database/app_database.dart';
+
+class FarmScreen extends StatefulWidget {
+  const FarmScreen({super.key});
+
+  @override
+  State<FarmScreen> createState() => _FarmScreenState();
+}
+
+class _FarmScreenState extends State<FarmScreen> {
+  Future<List<Map<String, Object?>>> _loadLots() async {
+    final db = await AppDatabase.instance.database;
+    return db.rawQuery('''
+      SELECT l.*, COUNT(CASE WHEN a.status = 'active' THEN 1 END) AS animal_count
+      FROM lots l LEFT JOIN animals a ON a.lot_id = l.id
+      WHERE l.archived = 0
+      GROUP BY l.id ORDER BY l.created_at DESC
+    ''');
+  }
+
+  Future<void> _addLot() async {
+    final name = TextEditingController();
+    final breed = TextEditingController();
+    final notes = TextEditingController();
+    final formKey = GlobalKey<FormState>();
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Crear lote'),
+        content: Form(
+          key: formKey,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextFormField(
+                  controller: name,
+                  autofocus: true,
+                  decoration: const InputDecoration(labelText: 'Nombre del lote', hintText: 'Ej. Engorde 01'),
+                  validator: (v) => v == null || v.trim().isEmpty ? 'Escribe un nombre.' : null,
+                ),
+                const SizedBox(height: 12),
+                TextField(controller: breed, decoration: const InputDecoration(labelText: 'Raza (opcional)')),
+                const SizedBox(height: 12),
+                TextField(controller: notes, maxLines: 2, decoration: const InputDecoration(labelText: 'Notas')),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancelar')),
+          FilledButton(onPressed: () {
+            if (formKey.currentState!.validate()) Navigator.pop(dialogContext, true);
+          }, child: const Text('Guardar lote')),
+        ],
+      ),
+    );
+    if (saved == true) {
+      final db = await AppDatabase.instance.database;
+      final now = DateTime.now().toIso8601String();
+      await db.insert('lots', {
+        'name': name.text.trim(),
+        'breed': breed.text.trim().isEmpty ? null : breed.text.trim(),
+        'notes': notes.text.trim().isEmpty ? null : notes.text.trim(),
+        'start_date': now,
+        'created_at': now,
+      });
+      if (mounted) setState(() {});
+    }
+    name.dispose();
+    breed.dispose();
+    notes.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Mi granja')),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _addLot,
+        icon: const Icon(Icons.add_rounded),
+        label: const Text('Nuevo lote'),
+      ),
+      body: FutureBuilder<List<Map<String, Object?>>>(
+        future: _loadLots(),
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          final lots = snapshot.data ?? [];
+          return RefreshIndicator(
+            onRefresh: () async => setState(() {}),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(18, 18, 18, 100),
+              children: [
+                const _FarmIntro(),
+                const SizedBox(height: 20),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text('Lotes activos', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+                    Text('${lots.length} lotes', style: const TextStyle(color: Color(0xFF68736D))),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                if (lots.isEmpty)
+                  const _EmptyLots()
+                else
+                  ...lots.map((lot) => Card(
+                    margin: const EdgeInsets.only(bottom: 10),
+                    child: ListTile(
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                      leading: const CircleAvatar(
+                        backgroundColor: Color(0xFFE7EFE9),
+                        foregroundColor: Color(0xFF173F35),
+                        child: Icon(Icons.pets_rounded),
+                      ),
+                      title: Text(lot['name'] as String, style: const TextStyle(fontWeight: FontWeight.w800)),
+                      subtitle: Text('${lot['breed'] ?? 'Raza sin especificar'} · ${lot['animal_count']} animales'),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                    ),
+                  )),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _FarmIntro extends StatelessWidget {
+  const _FarmIntro();
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(20),
+    decoration: BoxDecoration(
+      borderRadius: BorderRadius.circular(22),
+      gradient: const LinearGradient(
+        colors: [Color(0xFF173F35), Color(0xFF28604D)],
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+      ),
+    ),
+    child: const Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(Icons.agriculture_rounded, color: Color(0xFFE3BD70), size: 30),
+        SizedBox(height: 14),
+        Text('Cada animal cuenta.', style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800)),
+        SizedBox(height: 5),
+        Text('Organiza la granja por lotes y lleva el seguimiento de cada etapa.', style: TextStyle(color: Color(0xFFDCE8E0), height: 1.4)),
+      ],
+    ),
+  );
+}
+
+class _EmptyLots extends StatelessWidget {
+  const _EmptyLots();
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(26),
+    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18), border: Border.all(color: const Color(0xFFE7E8E1))),
+    child: const Column(
+      children: [
+        Icon(Icons.pets_outlined, size: 42, color: Color(0xFFB5C2B9)),
+        SizedBox(height: 12),
+        Text('Todavía no tienes lotes', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+        SizedBox(height: 5),
+        Text('Crea tu primer lote para comenzar a registrar tus animales.', textAlign: TextAlign.center, style: TextStyle(color: Color(0xFF68736D))),
+      ],
+    ),
+  );
+}
