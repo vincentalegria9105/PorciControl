@@ -92,7 +92,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
       }
       rows.add({
         'date': tx['occurred_at']?.toString() ?? '',
-        'type': isIncome ? 'Venta de cerdos' : (category == 'lot_expense' ? 'Gasto del lote' : 'Otro gasto'),
+        'type': isIncome ? 'Venta de cerdos' : (category == 'lot_expense' ? 'Gasto del lote' : (category == 'feed_milling' ? 'Pago de molienda' : 'Otro gasto')),
         'detail': tx['description']?.toString() ?? 'Movimiento',
         'amount': _number(tx['amount']) ?? 0,
         'currency': tx['currency']?.toString() ?? 'USD',
