@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -15,11 +18,24 @@ class AiScreen extends StatefulWidget {
 
 class _AiScreenState extends State<AiScreen> {
   late Future<Map<String, Object?>> _analysis;
+  StreamSubscription<dynamic>? _connectionSubscription;
 
   @override
   void initState() {
     super.initState();
     _analysis = _analyze();
+    _connectionSubscription = Connectivity().onConnectivityChanged.listen((dynamic result) {
+      final connected = result is List
+          ? result.any((item) => item != ConnectivityResult.none)
+          : result != ConnectivityResult.none;
+      if (connected && mounted) _refresh();
+    });
+  }
+
+  @override
+  void dispose() {
+    _connectionSubscription?.cancel();
+    super.dispose();
   }
 
   void _refresh() => setState(() => _analysis = _analyze());
@@ -192,7 +208,7 @@ class _AiScreenState extends State<AiScreen> {
             Row(children: [
               Expanded(child: _StatCard(label: 'Consumo 7 días', value: '${recentKg.toStringAsFixed(1)} kg', icon: Icons.grass_rounded)),
               const SizedBox(width: 10),
-              Expanded(child: _StatCard(label: 'Costo registrado', value: recentCost.toStringAsFixed(2), icon: Icons.payments_outlined)),
+              Expanded(child: _StatCard(label: 'Costo (moneda original)', value: recentCost.toStringAsFixed(2), icon: Icons.payments_outlined)),
             ]),
             const SizedBox(height: 22),
             const Text('Recomendaciones para tu granja', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
