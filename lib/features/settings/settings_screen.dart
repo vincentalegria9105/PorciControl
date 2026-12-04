@@ -16,7 +16,7 @@ class SettingsScreen extends StatefulWidget {
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
 
-class _SettingsScreenState extends State<SettingsScreen> {
+class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObserver {
   static const _storage = FlutterSecureStorage();
   static const _weightKey = 'weight_unit';
   static const _currencyKey = 'display_currency';
@@ -37,11 +37,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   void initState() {
     super.initState();
-    _loadSettings();
+    WidgetsBinding.instance.addObserver(this);
+    _loadSettings().then((_) { if (mounted) _refreshRate(silent: true); });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _refreshRate(silent: true);
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _tokenController.dispose();
     _manualRateController.dispose();
     super.dispose();
@@ -79,10 +86,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (mounted) setState(() => _currency = value);
   }
 
-  Future<void> _refreshRate() async {
+  Future<void> _refreshRate({bool silent = false}) async {
+    if (!mounted) return;
     setState(() {
       _refreshing = true;
-      _message = null;
+      if (!silent) _message = null;
     });
     try {
       final token = await _storage.read(key: 'eltoque_api_token');
@@ -97,7 +105,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _message = 'Tasa actualizada desde elTOQUE.';
       });
     } catch (error) {
-      if (mounted) setState(() => _message = error.toString());
+      if (mounted && !silent) setState(() => _message = error.toString());
     } finally {
       if (mounted) setState(() => _refreshing = false);
     }
@@ -167,7 +175,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ButtonSegment(value: CurrencyCode.cup, label: Text('CUP')),
             ],
             selected: {_currency},
-            onSelectionChanged: (value) => _saveCurrency(value.first),
+            onSelectionChanged: (value) async { await _saveCurrency(value.first); if (mounted) _refreshRate(silent: true); },
           ),
           const SizedBox(height: 26),
           const Text('Cambio USD / CUP', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
@@ -188,7 +196,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   const Text('Fuente: elTOQUE · Tasa representativa del mercado informal. Es una referencia, no un precio garantizado.'),
                   const SizedBox(height: 12),
                   FilledButton.icon(
-                    onPressed: _refreshing ? null : _refreshRate,
+                    onPressed: _refreshing ? null : () => _refreshRate(),
                     icon: _refreshing
                         ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
                         : const Icon(Icons.sync_rounded),
@@ -238,7 +246,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ],
           const SizedBox(height: 24),
           const Text(
-            'La tasa se conserva para trabajar sin internet. Al reconectar, podrás actualizarla desde elTOQUE. Cada operación debe conservar la moneda y la tasa usada en su fecha para no alterar balances históricos.',
+            'La tasa se conserva para trabajar sin internet. PorciControl intenta actualizarla al abrir Ajustes y cada vez que vuelves a la aplicación con conexión. Cada operación debe conservar la moneda y la tasa usada en su fecha para no alterar balances históricos.',
             style: TextStyle(fontSize: 12, color: Colors.black54, height: 1.45),
           ),
         ],
