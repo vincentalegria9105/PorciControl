@@ -2,6 +2,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:sqflite/sqflite.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/database/app_database.dart';
 
@@ -17,8 +18,8 @@ class DashboardScreen extends StatelessWidget {
     final db = await AppDatabase.instance.database;
     final animals = Sqflite.firstIntValue(await db.rawQuery("SELECT COUNT(*) FROM animals WHERE status = 'active'")) ?? 0;
     final lots = Sqflite.firstIntValue(await db.rawQuery("SELECT COUNT(*) FROM lots WHERE archived = 0")) ?? 0;
-    final stock = await db.rawQuery("SELECT stock_kg FROM feed_items");
-    final stockKg = stock.fold<double>(0, (sum, row) => sum + (double.tryParse(row['stock_kg'] as String) ?? 0));
+    final stock = await db.rawQuery("SELECT stock_sacks FROM feed_items");
+    final stockKg = stock.fold<double>(0, (sum, row) => sum + (double.tryParse(row['stock_sacks'] as String? ?? '0') ?? 0));
     final entries = await db.query('financial_transactions', columns: ['kind', 'amount_usd_snapshot']);
     double income = 0;
     double expenses = 0;
@@ -27,7 +28,16 @@ class DashboardScreen extends StatelessWidget {
       if (entry['kind'] == 'income') income += amount;
       if (entry['kind'] == 'expense') expenses += amount;
     }
-    return {'animals': animals, 'lots': lots, 'stock': stockKg, 'balance': income - expenses};
+    final feedRows = await db.rawQuery("SELECT amount_usd_snapshot FROM feed_movements WHERE movement_type = 'consumption'");
+    final lotRows = await db.rawQuery("SELECT amount_usd_snapshot FROM financial_transactions WHERE category = 'lot_expense' AND kind = 'expense'");
+    final feedCost = feedRows.fold<double>(0, (s, r) => s + (double.tryParse(r['amount_usd_snapshot'] as String? ?? '') ?? 0));
+    final lotCost = lotRows.fold<double>(0, (s, r) => s + (double.tryParse(r['amount_usd_snapshot'] as String? ?? '') ?? 0));
+    final prefs = await SharedPreferences.getInstance();
+    final currency = prefs.getString('display_currency') == 'cup' ? 'CUP' : 'USD';
+    final rate = prefs.getDouble('eltoque_usd_cup');
+    double display(double value) => currency == 'CUP' && rate != null ? value * rate : value;
+    return {'animals': animals, 'lots': lots, 'stock': stockKg, 'balance': income - expenses,
+      'feed_cost': display(feedCost), 'lot_cost': display(lotCost), 'currency': currency, 'rate': rate};
   }
 
   @override
@@ -68,6 +78,10 @@ class DashboardScreen extends StatelessWidget {
                 final lots = metrics['lots'] ?? 0;
                 final stock = metrics['stock'] as double? ?? 0;
                 final balance = metrics['balance'] as double? ?? 0;
+                final currency = metrics['currency'] as String? ?? 'USD';
+                final rate = metrics['rate'] as double?;
+                final feedCost = metrics['feed_cost'] as double? ?? 0;
+                final lotCost = metrics['lot_cost'] as double? ?? 0;
                 return Column(children: [
                   Row(children: [
                     Expanded(child: _MetricCard(title: 'Animales activos', value: '$animals', icon: Icons.pets_rounded, accent: const Color(0xFF28734D))),
@@ -76,10 +90,18 @@ class DashboardScreen extends StatelessWidget {
                   ]),
                   const SizedBox(height: 10),
                   Row(children: [
-                    Expanded(child: _MetricCard(title: 'Alimento en stock', value: '${stock.toStringAsFixed(2)} kg', icon: Icons.grass_rounded, accent: const Color(0xFF477D9B))),
+                    Expanded(child: _MetricCard(title: 'Alimento en stock', value: '${stock.toStringAsFixed(2)} sacos', icon: Icons.grass_rounded, accent: const Color(0xFF477D9B))),
                     const SizedBox(width: 10),
-                    Expanded(child: _MetricCard(title: 'Balance', value: '${balance.toStringAsFixed(2)} USD', icon: Icons.account_balance_wallet_rounded, accent: const Color(0xFF8A6AA8))),
+                    Expanded(child: _MetricCard(title: 'Balance', value: '${(currency == 'CUP' && rate != null ? balance * rate : balance).toStringAsFixed(2)} $currency', icon: Icons.account_balance_wallet_rounded, accent: const Color(0xFF8A6AA8))),
                   ]),
+                  const SizedBox(height: 10),
+                  Row(children: [
+                    Expanded(child: _MetricCard(title: 'Gasto de alimentos', value: '${feedCost.toStringAsFixed(2)} $currency', icon: Icons.grass_rounded, accent: const Color(0xFF477D9B))),
+                    const SizedBox(width: 10),
+                    Expanded(child: _MetricCard(title: 'Gastos de lotes', value: '${lotCost.toStringAsFixed(2)} $currency', icon: Icons.receipt_long_rounded, accent: const Color(0xFFB18135))),
+                  ]),
+                  const SizedBox(height: 10),
+                  _MetricCard(title: 'USD según elTOQUE', value: rate == null ? 'Sin tasa guardada' : '1 USD = ${rate.toStringAsFixed(2)} CUP', icon: Icons.currency_exchange_rounded, accent: const Color(0xFF8A6AA8)),
                 ]);
               },
             ),
