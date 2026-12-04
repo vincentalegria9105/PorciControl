@@ -218,7 +218,7 @@ class _QuickAction extends StatelessWidget {
     child: ListTile(
       onTap: onTap,
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
-      leading: CircleAvatar(backgroundColor: const Color(0xFFE8EFE9), foregroundColor: DashboardScreen.forest, child: Icon(icon)),
+      leading: CircleAvatar(backgroundColor: const Color(0xFFE8EFE9), foregroundColor: forest, child: Icon(icon)),
       title: Text(title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
       subtitle: Text(subtitle, style: const TextStyle(fontSize: 11)),
       trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 15, color: Color(0xFF78847D)),
