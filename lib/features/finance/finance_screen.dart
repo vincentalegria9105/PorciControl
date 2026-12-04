@@ -1,3 +1,5 @@
+// ignore_for_file: deprecated_member_use
+
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -50,7 +52,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
             }),
             const SizedBox(height: 10),
             DropdownButtonFormField<String>(
-              value: currency,
+              initialValue: currency,
               decoration: const InputDecoration(labelText: 'Moneda'),
               items: const [DropdownMenuItem(value: 'USD', child: Text('USD')), DropdownMenuItem(value: 'CUP', child: Text('CUP'))],
               onChanged: (v) => setDialog(() => currency = v ?? 'USD'),
