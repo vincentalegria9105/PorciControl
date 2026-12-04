@@ -112,6 +112,105 @@ class _FarmScreenState extends State<FarmScreen> {
     weight.dispose();
   }
 
+
+  Future<void> _newSale() async {
+    final db = await AppDatabase.instance.database;
+    final lots = await db.query('lots', where: 'archived = 0', orderBy: 'name');
+    if (!mounted) return;
+    if (lots.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Primero crea un lote.')));
+      return;
+    }
+    final prefs = await SharedPreferences.getInstance();
+    final currency = prefs.getString('display_currency') == 'cup' ? 'CUP' : 'USD';
+    int lotId = lots.first['id'] as int;
+    List<Map<String, Object?>> animals = await db.query('animals', where: "lot_id = ? AND status = 'active'", whereArgs: [lotId], orderBy: 'tag');
+    final selected = <int>{};
+    final price = TextEditingController();
+    final key = GlobalKey<FormState>();
+    final saved = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setDialog) => AlertDialog(
+        title: const Text('Nueva venta'),
+        content: SizedBox(width: double.maxFinite, child: Form(key: key, child: Column(mainAxisSize: MainAxisSize.min, children: [
+          DropdownButtonFormField<int>(
+            value: lotId,
+            decoration: const InputDecoration(labelText: 'Lote'),
+            items: lots.map((l) => DropdownMenuItem(value: l['id'] as int, child: Text(l['name'] as String))).toList(),
+            onChanged: (v) async {
+              if (v == null) return;
+              lotId = v;
+              final rows = await db.query('animals', where: "lot_id = ? AND status = 'active'", whereArgs: [lotId], orderBy: 'tag');
+              setDialog(() { animals = rows; selected.clear(); });
+            },
+          ),
+          const SizedBox(height: 8),
+          Align(alignment: Alignment.centerLeft, child: Text('Cerdos seleccionados: \${selected.length}')),
+          SizedBox(height: 180, child: animals.isEmpty
+            ? const Center(child: Text('Este lote no tiene cerdos activos'))
+            : ListView(children: animals.map((a) => CheckboxListTile(
+                dense: true, contentPadding: EdgeInsets.zero,
+                value: selected.contains(a['id'] as int),
+                title: Text('Arete: \${a['tag']}'),
+                subtitle: Text('Peso: \${a['current_weight_kg']} kg'),
+                onChanged: (v) => setDialog(() { if (v == true) { selected.add(a['id'] as int); } else { selected.remove(a['id'] as int); } }),
+              )).toList())),
+          TextFormField(controller: price, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: 'Precio total de venta ($currency)'), validator: (v) {
+            final n = double.tryParse((v ?? '').replaceAll(',', '.'));
+            return n == null || n <= 0 ? 'Introduce un precio válido' : null;
+          }),
+        ]))),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
+          FilledButton(onPressed: () {
+            if (selected.isEmpty) {
+              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Selecciona al menos un cerdo.')));
+              return;
+            }
+            if (key.currentState!.validate()) Navigator.pop(ctx, true);
+          }, child: const Text('Registrar venta')),
+        ],
+      ),
+    ));
+    if (saved == true) {
+      final total = double.parse(price.text.replaceAll(',', '.'));
+      final rate = prefs.getDouble('eltoque_usd_cup');
+      final now = DateTime.now().toIso8601String();
+      final perAnimal = total / selected.length;
+      final lotName = lots.firstWhere((l) => l['id'] == lotId)['name'] as String;
+      await db.transaction((txn) async {
+        for (final animalId in selected) {
+          final row = await txn.query('animals', where: "id = ? AND status = 'active'", whereArgs: [animalId], limit: 1);
+          if (row.isEmpty) throw StateError('Uno de los cerdos ya no está disponible para vender.');
+          final animal = row.first;
+          final weight = double.tryParse(animal['current_weight_kg'] as String? ?? '0') ?? 0;
+          await txn.insert('sales', {
+            'lot_id': lotId, 'animal_id': animalId, 'quantity': 1,
+            'weight_kg': weight.toStringAsFixed(3),
+            'unit_price': perAnimal.toStringAsFixed(2),
+            'total_amount': perAnimal.toStringAsFixed(2), 'currency': currency,
+            'usd_cup_rate_snapshot': rate?.toStringAsFixed(4),
+            'cost_allocated_usd': '0', 'sold_at': now, 'status': 'posted',
+          });
+          await txn.update('animals', {'status': 'sold'}, where: 'id = ?', whereArgs: [animalId]);
+        }
+        await txn.insert('financial_transactions', {
+          'kind': 'income', 'category': 'pig_sale',
+          'description': 'Venta de \${selected.length} cerdos del $lotName',
+          'amount': total.toStringAsFixed(2), 'currency': currency,
+          'usd_cup_rate_snapshot': rate?.toStringAsFixed(4),
+          'amount_usd_snapshot': currency == 'USD' ? total.toStringAsFixed(2) : rate == null ? null : (total / rate).toStringAsFixed(2),
+          'lot_id': lotId, 'occurred_at': now, 'related_type': 'sale',
+          'related_id': selected.join(','), 'created_at': now,
+        });
+      });
+      if (mounted) {
+        setState(() {});
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Venta registrada correctamente.')));
+      }
+    }
+    price.dispose();
+  }
+
   Future<void> _addLot() async {
     final countController = TextEditingController();
     final priceController = TextEditingController();
@@ -209,11 +308,17 @@ class _FarmScreenState extends State<FarmScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Mi granja')),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _addLot,
-        icon: const Icon(Icons.add_rounded),
-        label: const Text('Nuevo lote'),
-      ),
+      floatingActionButton: Row(mainAxisSize: MainAxisSize.min, children: [
+        FloatingActionButton.extended(
+          heroTag: 'new_sale', onPressed: _newSale,
+          icon: const Icon(Icons.point_of_sale_rounded), label: const Text('Nueva venta'),
+        ),
+        const SizedBox(width: 10),
+        FloatingActionButton.extended(
+          heroTag: 'new_lot', onPressed: _addLot,
+          icon: const Icon(Icons.add_rounded), label: const Text('Nuevo lote'),
+        ),
+      ]),
       body: FutureBuilder<List<Map<String, Object?>>>(
         future: _loadLots(),
         builder: (context, snapshot) {
