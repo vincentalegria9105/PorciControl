@@ -144,14 +144,14 @@ class _FarmScreenState extends State<FarmScreen> {
             },
           ),
           const SizedBox(height: 8),
-          Align(alignment: Alignment.centerLeft, child: Text('Cerdos seleccionados: \${selected.length}')),
+          Align(alignment: Alignment.centerLeft, child: Text('Cerdos seleccionados: ${selected.length}')),
           SizedBox(height: 180, child: animals.isEmpty
             ? const Center(child: Text('Este lote no tiene cerdos activos'))
             : ListView(children: animals.map((a) => CheckboxListTile(
                 dense: true, contentPadding: EdgeInsets.zero,
                 value: selected.contains(a['id'] as int),
-                title: Text('Arete: \${a['tag']}'),
-                subtitle: Text('Peso: \${a['current_weight_kg']} kg'),
+                title: Text("Arete: ${a['tag']}"),
+                subtitle: Text("Peso: ${a['current_weight_kg']} kg"),
                 onChanged: (v) => setDialog(() { if (v == true) { selected.add(a['id'] as int); } else { selected.remove(a['id'] as int); } }),
               )).toList())),
           TextFormField(controller: price, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: 'Precio total de venta ($currency)'), validator: (v) {
@@ -195,7 +195,7 @@ class _FarmScreenState extends State<FarmScreen> {
         }
         await txn.insert('financial_transactions', {
           'kind': 'income', 'category': 'pig_sale',
-          'description': 'Venta de \${selected.length} cerdos del $lotName',
+          'description': 'Venta de ${selected.length} cerdos del $lotName',
           'amount': total.toStringAsFixed(2), 'currency': currency,
           'usd_cup_rate_snapshot': rate?.toStringAsFixed(4),
           'amount_usd_snapshot': currency == 'USD' ? total.toStringAsFixed(2) : rate == null ? null : (total / rate).toStringAsFixed(2),
@@ -308,6 +308,7 @@ class _FarmScreenState extends State<FarmScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Mi granja')),
+      floatingActionButtonLocation: FloatingActionButtonLocation.startFloat,
       floatingActionButton: Row(mainAxisSize: MainAxisSize.min, children: [
         FloatingActionButton.extended(
           heroTag: 'new_sale', onPressed: _newSale,
