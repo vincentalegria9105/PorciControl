@@ -256,7 +256,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
                   const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                     _LegendDot(color: _green, label: 'Ingresos'),
                     SizedBox(width: 14),
-                    _LegendDot(color: const Color(0xFF4D9BCB), label: 'Alimentos'),
+                    _LegendDot(color: Color(0xFF4D9BCB), label: 'Alimentos'),
                     SizedBox(width: 14),
                     _LegendDot(color: _gold, label: 'Otros gastos'),
                   ]),
