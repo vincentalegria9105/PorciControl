@@ -137,9 +137,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
             const SizedBox(height: 23),
             const Text('Accesos rápidos', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: forest)),
             const SizedBox(height: 10),
-            _QuickAction(icon: Icons.pets_rounded, title: 'Lotes y animales', subtitle: 'Crea lotes y controla tus cerdos', onTap: () => onNavigate(1)),
-            _QuickAction(icon: Icons.grass_rounded, title: 'Alimentación e inventario', subtitle: 'Existencias, compras y consumo real', onTap: () => onNavigate(2)),
-            _QuickAction(icon: Icons.account_balance_wallet_rounded, title: 'Finanzas', subtitle: 'Registra ingresos y gastos', onTap: () => onNavigate(3)),
+            _QuickAction(icon: Icons.pets_rounded, title: 'Lotes y animales', subtitle: 'Crea lotes y controla tus cerdos', onTap: () => widget.onNavigate(1)),
+            _QuickAction(icon: Icons.grass_rounded, title: 'Alimentación e inventario', subtitle: 'Existencias, compras y consumo real', onTap: () => widget.onNavigate(2)),
+            _QuickAction(icon: Icons.account_balance_wallet_rounded, title: 'Finanzas', subtitle: 'Registra ingresos y gastos', onTap: () => widget.onNavigate(3)),
             const SizedBox(height: 12),
             Container(
               padding: const EdgeInsets.all(15),
