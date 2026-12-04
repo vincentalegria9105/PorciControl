@@ -71,6 +71,7 @@ class _FeedScreenState extends State<FeedScreen> {
   Future<void> _registerDelivery(Map<String, Object?> item) async {
     final db = await AppDatabase.instance.database;
     final lots = await db.query('lots', where: 'archived = 0', orderBy: 'name');
+    if (!mounted) return;
     if (lots.isEmpty) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Primero crea un lote en Granja.')));
       return;
