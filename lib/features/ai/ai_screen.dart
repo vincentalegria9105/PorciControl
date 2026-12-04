@@ -68,8 +68,9 @@ class _AiScreenState extends State<AiScreen> {
     final stockSacks = feedItems.fold<double>(0, (sum, row) =>
       sum + (double.tryParse(row['stock_sacks']?.toString() ?? '') ?? 0));
     final hasFeedData = movements.isNotEmpty || feedItems.isNotEmpty;
-    final recentQuantity = recentKg + recentSacks;
-    final previousQuantity = previousKg + previousSacks;
+    final compareKg = recentKg > 0 || previousKg > 0;
+    final recentQuantity = compareKg ? recentKg : recentSacks;
+    final previousQuantity = compareKg ? previousKg : previousSacks;
     final change = previousQuantity > 0 ? ((recentQuantity - previousQuantity) / previousQuantity) * 100 : null;
 
     return {
@@ -77,6 +78,7 @@ class _AiScreenState extends State<AiScreen> {
       'recent_kg': recentKg,
       'previous_kg': previousKg,
       'recent_sacks': recentSacks,
+      'quantity_unit': recentKg > 0 || previousKg > 0 ? 'kg' : 'sacos',
       'previous_sacks': previousSacks,
       'recent_cost': recentCost,
       'previous_cost': previousCost,
@@ -160,7 +162,7 @@ class _AiScreenState extends State<AiScreen> {
         recommendations.add(const _Recommendation(
           'Inspecciona comederos y desperdicio',
           'Busca alimento en el piso y acumulación en las esquinas. Ajusta el comedero para limitar derrames sin restringir el acceso; revisa también que los bebederos funcionen correctamente.',
-          Icons.trough_rounded,
+          Icons.grass_rounded,
         ));
 
         return ListView(
