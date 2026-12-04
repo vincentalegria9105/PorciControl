@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 
 class DashboardScreen extends StatelessWidget {
-  const DashboardScreen({super.key});
+  const DashboardScreen({super.key, required this.onNavigate});
+  final ValueChanged<int> onNavigate;
 
   static const Color forest = Color(0xFF173F35);
   static const Color gold = Color(0xFFD6A84F);
@@ -10,142 +11,129 @@ class DashboardScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('PorciControl', style: TextStyle(fontWeight: FontWeight.w800)),
-            Text(
-              'Tu granja, tus números, bajo control',
-              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w400),
-            ),
-          ],
-        ),
+        toolbarHeight: 76,
+        title: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('PorciControl', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: .2)),
+          SizedBox(height: 2),
+          Text('Tu granja, bajo control', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w400, color: Color(0xFFDCE8E0))),
+        ]),
         actions: [
-          IconButton(
-            tooltip: 'Notificaciones',
-            onPressed: () {},
-            icon: const Icon(Icons.notifications_none_rounded),
-          ),
-          const SizedBox(width: 6),
+          IconButton(onPressed: () => onNavigate(4), tooltip: 'Ajustes', icon: const Icon(Icons.tune_rounded)),
+          const SizedBox(width: 8),
         ],
       ),
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.all(18),
+          padding: const EdgeInsets.fromLTRB(18, 18, 18, 28),
           children: [
-            const Text(
-              'Resumen de la granja',
-              style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: forest),
-            ),
+            const Text('Resumen de la granja', style: TextStyle(fontSize: 23, fontWeight: FontWeight.w900, color: forest)),
             const SizedBox(height: 5),
-            Text(
-              'Controla lo importante desde un solo lugar.',
-              style: TextStyle(color: Colors.grey.shade700),
-            ),
+            Text('Todo lo importante de tu producción, en un solo lugar.', style: TextStyle(color: Colors.grey.shade700, fontSize: 13)),
             const SizedBox(height: 18),
-            const Row(
-              children: [
-                Expanded(child: _MetricCard(title: 'Animales', value: '0', icon: Icons.pets_rounded)),
-                SizedBox(width: 12),
-                Expanded(child: _MetricCard(title: 'Lotes activos', value: '0', icon: Icons.groups_2_rounded)),
-              ],
-            ),
-            const SizedBox(height: 12),
-            const Row(
-              children: [
-                Expanded(child: _MetricCard(title: 'Alimento', value: '0 kg', icon: Icons.grass_rounded)),
-                SizedBox(width: 12),
-                Expanded(child: _MetricCard(title: 'Balance', value: '\$0.00', icon: Icons.account_balance_wallet_rounded)),
-              ],
-            ),
-            const SizedBox(height: 24),
-            const Text(
-              'Módulos de trabajo',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: forest),
-            ),
-            const SizedBox(height: 12),
-            const _ModuleTile(icon: Icons.pets_rounded, title: 'Lotes y animales', subtitle: 'Altas, bajas, pesos y seguimiento'),
-            const _ModuleTile(icon: Icons.restaurant_rounded, title: 'Alimentación', subtitle: 'Raciones, entregas y consumo real'),
-            const _ModuleTile(icon: Icons.inventory_2_rounded, title: 'Inventario', subtitle: 'Existencias de alimento e insumos'),
-            const _ModuleTile(icon: Icons.shopping_cart_rounded, title: 'Compras y gastos', subtitle: 'Entradas, costos y movimientos'),
-            const _ModuleTile(icon: Icons.point_of_sale_rounded, title: 'Ventas', subtitle: 'Ventas individuales y por lote'),
-            const _ModuleTile(icon: Icons.query_stats_rounded, title: 'Finanzas e informes', subtitle: 'Costos, ingresos y ganancias'),
+            _heroCard(),
+            const SizedBox(height: 18),
+            const Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+              Text('Indicadores principales', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: forest)),
+              Text('En vivo · local', style: TextStyle(fontSize: 11, color: Color(0xFF728078))),
+            ]),
+            const SizedBox(height: 10),
+            const Row(children: [
+              Expanded(child: _MetricCard(title: 'Animales activos', value: '0', icon: Icons.pets_rounded, accent: Color(0xFF28734D))),
+              SizedBox(width: 10),
+              Expanded(child: _MetricCard(title: 'Lotes activos', value: '0', icon: Icons.grid_view_rounded, accent: Color(0xFFB18135))),
+            ]),
+            const SizedBox(height: 10),
+            const Row(children: [
+              Expanded(child: _MetricCard(title: 'Alimento en stock', value: '0 kg', icon: Icons.grass_rounded, accent: Color(0xFF477D9B))),
+              SizedBox(width: 10),
+              Expanded(child: _MetricCard(title: 'Balance', value: '0.00 USD', icon: Icons.account_balance_wallet_rounded, accent: Color(0xFF8A6AA8))),
+            ]),
+            const SizedBox(height: 23),
+            const Text('Accesos rápidos', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: forest)),
+            const SizedBox(height: 10),
+            _QuickAction(icon: Icons.pets_rounded, title: 'Lotes y animales', subtitle: 'Crea lotes y controla tus cerdos', onTap: () => onNavigate(1)),
+            _QuickAction(icon: Icons.grass_rounded, title: 'Alimentación e inventario', subtitle: 'Existencias, compras y consumo real', onTap: () => onNavigate(2)),
+            _QuickAction(icon: Icons.account_balance_wallet_rounded, title: 'Finanzas', subtitle: 'Registra ingresos y gastos', onTap: () => onNavigate(3)),
             const SizedBox(height: 12),
             Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: const Color(0xFFE9EFEA),
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: const Row(
-                children: [
-                  Icon(Icons.cloud_off_rounded, color: forest),
-                  SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      'Modo local preparado como objetivo: tus registros deberán estar disponibles sin internet y sincronizarse al recuperar conexión.',
-                      style: TextStyle(fontSize: 12, height: 1.4, color: forest),
-                    ),
-                  ),
-                ],
-              ),
+              padding: const EdgeInsets.all(15),
+              decoration: BoxDecoration(color: const Color(0xFFE8EFE9), borderRadius: BorderRadius.circular(17)),
+              child: const Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Icon(Icons.cloud_off_rounded, color: forest, size: 21),
+                SizedBox(width: 11),
+                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('Tus datos se guardan en el dispositivo', style: TextStyle(fontWeight: FontWeight.w800, color: forest, fontSize: 13)),
+                  SizedBox(height: 4),
+                  Text('PorciControl está preparada para trabajar sin conexión. La sincronización en la nube se activará cuando configuremos el servicio.', style: TextStyle(color: Color(0xFF53675C), fontSize: 11, height: 1.4)),
+                ])),
+              ]),
             ),
           ],
         ),
       ),
     );
   }
+
+  Widget _heroCard() => Container(
+    padding: const EdgeInsets.all(20),
+    decoration: BoxDecoration(
+      borderRadius: BorderRadius.circular(23),
+      gradient: const LinearGradient(colors: [Color(0xFF173F35), Color(0xFF2C6751)], begin: Alignment.topLeft, end: Alignment.bottomRight),
+      boxShadow: [BoxShadow(color: forest.withValues(alpha: .16), blurRadius: 18, offset: const Offset(0, 8))],
+    ),
+    child: Stack(children: [
+      Positioned(right: -10, bottom: -25, child: Icon(Icons.agriculture_rounded, size: 118, color: Colors.white.withValues(alpha: .08))),
+      const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Icon(Icons.stars_rounded, color: Color(0xFFE3BD70), size: 18),
+          SizedBox(width: 6),
+          Text('GESTIÓN INTELIGENTE', style: TextStyle(color: Color(0xFFE3BD70), fontSize: 10, fontWeight: FontWeight.w900, letterSpacing: 1.3)),
+        ]),
+        SizedBox(height: 14),
+        Text('Una granja más\norganizada y rentable.', style: TextStyle(color: Colors.white, fontSize: 23, fontWeight: FontWeight.w900, height: 1.15)),
+        SizedBox(height: 8),
+        Text('Controla cada lote, cada kilo y cada movimiento.', style: TextStyle(color: Color(0xFFDCE8E0), fontSize: 12)),
+      ]),
+    ]),
+  );
 }
 
 class _MetricCard extends StatelessWidget {
-  const _MetricCard({required this.title, required this.value, required this.icon});
-
+  const _MetricCard({required this.title, required this.value, required this.icon, required this.accent});
   final String title;
   final String value;
   final IconData icon;
-
+  final Color accent;
   @override
-  Widget build(BuildContext context) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(icon, color: DashboardScreen.gold, size: 22),
-            const SizedBox(height: 12),
-            Text(value, style: const TextStyle(fontSize: 23, fontWeight: FontWeight.w800, color: DashboardScreen.forest)),
-            const SizedBox(height: 3),
-            Text(title, style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
-          ],
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(14),
+    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18), border: Border.all(color: const Color(0xFFE8E9E3))),
+    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Container(width: 34, height: 34, decoration: BoxDecoration(color: accent.withValues(alpha: .11), borderRadius: BorderRadius.circular(11)), child: Icon(icon, color: accent, size: 19)),
+      const SizedBox(height: 13),
+      Text(value, style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w900, color: DashboardScreen.forest)),
+      const SizedBox(height: 3),
+      Text(title, style: const TextStyle(fontSize: 11, color: Color(0xFF728078))),
+    ]),
+  );
 }
 
-class _ModuleTile extends StatelessWidget {
-  const _ModuleTile({required this.icon, required this.title, required this.subtitle});
-
+class _QuickAction extends StatelessWidget {
+  const _QuickAction({required this.icon, required this.title, required this.subtitle, required this.onTap});
   final IconData icon;
   final String title;
   final String subtitle;
-
+  final VoidCallback onTap;
   @override
-  Widget build(BuildContext context) {
-    return Card(
-      margin: const EdgeInsets.only(bottom: 9),
-      child: ListTile(
-        leading: CircleAvatar(
-          backgroundColor: const Color(0xFFE9EFEA),
-          foregroundColor: DashboardScreen.forest,
-          child: Icon(icon),
-        ),
-        title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
-        subtitle: Text(subtitle, style: const TextStyle(fontSize: 12)),
-        trailing: const Icon(Icons.chevron_right_rounded),
-        onTap: () {},
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Card(
+    margin: const EdgeInsets.only(bottom: 8),
+    child: ListTile(
+      onTap: onTap,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
+      leading: CircleAvatar(backgroundColor: const Color(0xFFE8EFE9), foregroundColor: DashboardScreen.forest, child: Icon(icon)),
+      title: Text(title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+      subtitle: Text(subtitle, style: const TextStyle(fontSize: 11)),
+      trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 15, color: Color(0xFF78847D)),
+    ),
+  );
 }
