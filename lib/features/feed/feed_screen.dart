@@ -15,6 +15,111 @@ class _FeedScreenState extends State<FeedScreen> {
     return db.query('feed_items', orderBy: 'name COLLATE NOCASE');
   }
 
+
+  Future<void> _addStock(Map<String, Object?> item) async {
+    final quantity = TextEditingController();
+    final cost = TextEditingController();
+    final key = GlobalKey<FormState>();
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Registrar entrada de alimento'),
+        content: Form(key: key, child: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextFormField(controller: quantity, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Cantidad recibida (kg)'), validator: (v) {
+            final n = double.tryParse((v ?? '').replaceAll(',', '.'));
+            return n == null || n <= 0 ? 'Cantidad inválida' : null;
+          }),
+          const SizedBox(height: 10),
+          TextFormField(controller: cost, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Costo por kg (USD)'), validator: (v) {
+            final n = double.tryParse((v ?? '').replaceAll(',', '.'));
+            return n == null || n < 0 ? 'Costo inválido' : null;
+          }),
+        ])),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
+          FilledButton(onPressed: () { if (key.currentState!.validate()) Navigator.pop(ctx, true); }, child: const Text('Registrar')),
+        ],
+      ),
+    );
+    if (saved == true) {
+      final qty = double.parse(quantity.text.replaceAll(',', '.'));
+      final unitCost = double.parse(cost.text.replaceAll(',', '.'));
+      final db = await AppDatabase.instance.database;
+      await db.transaction((txn) async {
+        final rows = await txn.query('feed_items', where: 'id = ?', whereArgs: [item['id']], limit: 1);
+        final current = rows.first;
+        final oldQty = double.tryParse(current['stock_kg'] as String) ?? 0;
+        final oldCost = double.tryParse(current['average_cost_per_kg'] as String) ?? 0;
+        final newQty = oldQty + qty;
+        final average = ((oldQty * oldCost) + (qty * unitCost)) / newQty;
+        final now = DateTime.now().toIso8601String();
+        await txn.update('feed_items', {'stock_kg': newQty.toStringAsFixed(3), 'average_cost_per_kg': average.toStringAsFixed(4)}, where: 'id = ?', whereArgs: [item['id']]);
+        await txn.insert('feed_movements', {
+          'feed_item_id': item['id'], 'movement_type': 'purchase',
+          'quantity_kg': qty.toStringAsFixed(3), 'unit_cost': unitCost.toStringAsFixed(4),
+          'currency': 'USD', 'occurred_at': now, 'note': 'Entrada de inventario',
+        });
+      });
+      if (mounted) setState(() {});
+    }
+    quantity.dispose();
+    cost.dispose();
+  }
+
+  Future<void> _registerDelivery(Map<String, Object?> item) async {
+    final db = await AppDatabase.instance.database;
+    final lots = await db.query('lots', where: 'archived = 0', orderBy: 'name');
+    if (lots.isEmpty) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Primero crea un lote en Granja.')));
+      return;
+    }
+    final quantity = TextEditingController();
+    int selectedLot = lots.first['id'] as int;
+    final key = GlobalKey<FormState>();
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, setDialog) => AlertDialog(
+        title: const Text('Confirmar entrega real'),
+        content: Form(key: key, child: Column(mainAxisSize: MainAxisSize.min, children: [
+          DropdownButtonFormField<int>(
+            value: selectedLot,
+            decoration: const InputDecoration(labelText: 'Lote que recibe'),
+            items: lots.map((lot) => DropdownMenuItem(value: lot['id'] as int, child: Text(lot['name'] as String))).toList(),
+            onChanged: (v) => setDialog(() => selectedLot = v ?? selectedLot),
+          ),
+          const SizedBox(height: 10),
+          TextFormField(controller: quantity, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Cantidad entregada (kg)'), validator: (v) {
+            final n = double.tryParse((v ?? '').replaceAll(',', '.'));
+            return n == null || n <= 0 ? 'Cantidad inválida' : null;
+          }),
+          const SizedBox(height: 8),
+          const Text('El stock se descuenta únicamente al confirmar la entrega.', style: TextStyle(fontSize: 12)),
+        ])),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
+          FilledButton(onPressed: () { if (key.currentState!.validate()) Navigator.pop(ctx, true); }, child: const Text('Confirmar')),
+        ],
+      )),
+    );
+    if (saved == true) {
+      try {
+        await AppDatabase.instance.registerFeedDelivery(
+          lotId: selectedLot,
+          feedItemId: item['id'] as int,
+          quantityKg: double.parse(quantity.text.replaceAll(',', '.')).toString(),
+          deliveredAt: DateTime.now(),
+        );
+        if (mounted) {
+          setState(() {});
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Entrega registrada e inventario actualizado.')));
+        }
+      } catch (error) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString())));
+      }
+    }
+    quantity.dispose();
+  }
+
   Future<void> _addFeed() async {
     final name = TextEditingController();
     final stock = TextEditingController(text: '0');
@@ -137,10 +242,22 @@ class _FeedScreenState extends State<FeedScreen> {
                       leading: CircleAvatar(backgroundColor: low ? const Color(0xFFFFF0DA) : const Color(0xFFE7EFE9), child: Icon(Icons.grain_rounded, color: low ? const Color(0xFF9A641D) : const Color(0xFF173F35))),
                       title: Text(item['name'] as String, style: const TextStyle(fontWeight: FontWeight.w800)),
                       subtitle: Text('Costo promedio: ${item['average_cost_per_kg']} USD/kg'),
-                      trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
-                        Text('${quantity.toStringAsFixed(2)} kg', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-                        if (low) const Text('Stock bajo', style: TextStyle(color: Color(0xFF9A641D), fontSize: 11)),
-                      ]),
+                      trailing: PopupMenuButton<String>(
+                        tooltip: 'Acciones de inventario',
+                        onSelected: (action) {
+                          if (action == 'entry') _addStock(item);
+                          if (action == 'delivery') _registerDelivery(item);
+                        },
+                        itemBuilder: (context) => const [
+                          PopupMenuItem(value: 'entry', child: Text('Registrar entrada')),
+                          PopupMenuItem(value: 'delivery', child: Text('Confirmar entrega a lote')),
+                        ],
+                        child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
+                          Text('${quantity.toStringAsFixed(2)} kg', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                          if (low) const Text('Stock bajo', style: TextStyle(color: Color(0xFF9A641D), fontSize: 11)),
+                          const Icon(Icons.more_horiz_rounded, size: 18, color: Color(0xFF68736D)),
+                        ]),
+                      ),
                     ),
                   );
                 }),
