@@ -264,7 +264,7 @@ class _FeedScreenState extends State<FeedScreen> {
                     child: ListTile(
                       leading: CircleAvatar(backgroundColor: low ? const Color(0xFFFFF0DA) : const Color(0xFFE7EFE9), child: Icon(Icons.grain_rounded, color: low ? const Color(0xFF9A641D) : const Color(0xFF173F35))),
                       title: Text(item['name'] as String, style: const TextStyle(fontWeight: FontWeight.w800)),
-                      subtitle: Text('Costo promedio: ${item['average_cost_per_sack']} ${item['currency']}/saco'),
+                      subtitle: Text('Costo promedio: ${_costLabel(item)}'),
                       trailing: PopupMenuButton<String>(
                         tooltip: 'Acciones de inventario',
                         onSelected: (action) {
