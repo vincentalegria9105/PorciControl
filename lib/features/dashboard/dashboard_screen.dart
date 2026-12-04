@@ -93,15 +93,6 @@ class DashboardScreen extends StatelessWidget {
           ],
         ),
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: 0,
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.home_rounded), label: 'Inicio'),
-          NavigationDestination(icon: Icon(Icons.pets_rounded), label: 'Granja'),
-          NavigationDestination(icon: Icon(Icons.inventory_2_rounded), label: 'Stock'),
-          NavigationDestination(icon: Icon(Icons.menu_rounded), label: 'Más'),
-        ],
-      ),
     );
   }
 }
