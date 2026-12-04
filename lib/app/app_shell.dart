@@ -11,6 +11,7 @@ import '../features/dashboard/dashboard_screen.dart';
 import '../features/farm/farm_screen.dart';
 import '../features/feed/feed_screen.dart';
 import '../features/finance/finance_screen.dart';
+import '../features/ai/ai_screen.dart';
 import '../features/settings/settings_screen.dart';
 import '../core/services/theme_controller.dart';
 import '../core/services/currency_controller.dart';
@@ -73,6 +74,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     FarmScreen(key: ValueKey('farm-$currency')),
     FeedScreen(key: ValueKey('feed-$currency')),
     FinanceScreen(key: ValueKey('finance-$currency-$_financeRefreshToken')),
+    const AiScreen(key: ValueKey('ai-assistant')),
     const SettingsScreen(),
   ];
 
@@ -89,6 +91,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         NavigationDestination(icon: Icon(Icons.pets_outlined), selectedIcon: Icon(Icons.pets_rounded), label: 'Granja'),
         NavigationDestination(icon: Icon(Icons.grass_outlined), selectedIcon: Icon(Icons.grass_rounded), label: 'Alimento'),
         NavigationDestination(icon: Icon(Icons.account_balance_wallet_outlined), selectedIcon: Icon(Icons.account_balance_wallet_rounded), label: 'Finanzas'),
+        NavigationDestination(icon: Icon(Icons.auto_awesome_outlined), selectedIcon: Icon(Icons.auto_awesome_rounded), label: 'IA'),
         NavigationDestination(icon: Icon(Icons.tune_rounded), label: 'Ajustes'),
       ],
     ),
