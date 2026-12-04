@@ -65,7 +65,9 @@ class _FinanceScreenState extends State<FinanceScreen> {
       final curr = r['currency'] as String? ?? 'USD';
       return s + (curr == 'USD' ? amount : rate == null ? 0 : amount / rate);
     });
-    final foodUsd = sumUsd([...food, ...feedPurchases]);
+    // Inventory purchases and lot consumption are shown separately; only consumption
+    // contributes to the feed-cost summary to avoid counting the same feed twice.
+    final foodUsd = sumUsd(food);
     final lotUsd = sumUsd(lotExpenses);
     double shown(double usd) => currency == 'CUP' && rate != null ? usd * rate : usd;
     final salesUsd = sumUsd(sales);
@@ -181,10 +183,10 @@ class _FinanceScreenState extends State<FinanceScreen> {
               Text('Total: ${(food + lot).toStringAsFixed(2)} $currency', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
             ]))),
             const SizedBox(height: 20),
-            const Text('Tabla de gastos', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+            const Text('Historial de movimientos', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
             const SizedBox(height: 8),
             if (rows.isEmpty)
-              const Card(child: Padding(padding: EdgeInsets.all(24), child: Text('Todavía no hay gastos de alimentos ni de lotes.', textAlign: TextAlign.center)))
+              const Card(child: Padding(padding: EdgeInsets.all(24), child: Text('Todavía no hay compras, consumos, gastos ni ventas registrados.', textAlign: TextAlign.center)))
             else
               Card(child: SingleChildScrollView(scrollDirection: Axis.horizontal, child: DataTable(
                 columns: const [
