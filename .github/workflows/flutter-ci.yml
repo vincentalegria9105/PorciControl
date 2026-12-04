@@ -30,10 +30,19 @@ jobs:
         run: flutter test
       - name: Build release APK
         run: flutter build apk --release
+      # Publish the installable APK immediately. Emulator preview failures
+      # must not hide a successful release build.
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: PorciControl-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
       - name: Build debug APK for emulator preview
         run: flutter build apk --debug
       - name: Capture app screenshot
         uses: reactivecircus/android-emulator-runner@v2
+        continue-on-error: true
         with:
           api-level: 35
           arch: x86_64
@@ -45,15 +54,10 @@ jobs:
             mkdir -p screenshots
             adb shell screencap -p /sdcard/porcicontrol-home.png
             adb pull /sdcard/porcicontrol-home.png screenshots/porcicontrol-home.png
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: PorciControl-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
-          if-no-files-found: error
       - name: Upload screenshot preview
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: PorciControl-screenshot-preview
           path: screenshots/porcicontrol-home.png
-          if-no-files-found: error
+          if-no-files-found: warn
