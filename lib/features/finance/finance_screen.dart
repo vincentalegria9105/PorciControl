@@ -76,6 +76,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
     double lotExpense = 0;
     double otherExpense = 0;
     double feedPurchases = 0;
+    double millingExpenses = 0;
 
     for (final tx in transactions) {
       final kind = tx['kind']?.toString() ?? '';
@@ -85,7 +86,9 @@ class _FinanceScreenState extends State<FinanceScreen> {
       final counted = isIncome || kind == 'expense';
       if (isIncome && shown != null) income += shown;
       if (kind == 'expense' && shown != null) {
-        if (category == 'lot_expense') { lotExpense += shown; } else { otherExpense += shown; }
+        if (category == 'lot_expense') { lotExpense += shown; }
+        else if (category == 'feed_milling') { millingExpenses += shown; }
+        else { otherExpense += shown; }
       }
       rows.add({
         'date': tx['occurred_at']?.toString() ?? '',
@@ -95,7 +98,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
         'currency': tx['currency']?.toString() ?? 'USD',
         'shown': shown,
         'counted': counted,
-        'series': isIncome ? 'income' : 'other',
+        'series': isIncome ? 'income' : (category == 'feed_milling' ? 'feed' : 'other'),
       });
     }
 
@@ -104,11 +107,11 @@ class _FinanceScreenState extends State<FinanceScreen> {
       final amount = _number(movement['total_cost']) ?? 0;
       final shown = inDisplayCurrency(amount, movement['currency'], movement['amount_usd_snapshot'], movement['usd_cup_rate_snapshot']);
       final consumed = type == 'consumption';
-      final purchased = type == 'purchase';
+      final purchased = type == 'purchase' || type == 'opening_balance';
       if (purchased && shown != null) feedPurchases += shown;
       rows.add({
         'date': movement['occurred_at']?.toString() ?? '',
-        'type': consumed ? 'Consumo de alimento' : (purchased ? 'Compra de alimento' : 'Inventario inicial'),
+        'type': consumed ? 'Consumo de alimento' : (type == 'purchase' ? 'Compra de alimento' : 'Inventario inicial'),
         'detail': movement['feed_name']?.toString() ?? 'Alimento',
         'amount': amount,
         'currency': movement['currency']?.toString() ?? 'USD',
@@ -151,10 +154,12 @@ class _FinanceScreenState extends State<FinanceScreen> {
       'currency': currency,
       'rate': currentRate,
       'income': income,
-      'feed': feedPurchases,
+      'feed': feedPurchases + millingExpenses,
+      'feedPurchases': feedPurchases,
+      'milling': millingExpenses,
       'lot': lotExpense,
       'other': otherExpense,
-      'net': income - feedPurchases - lotExpense - otherExpense,
+      'net': income - feedPurchases - millingExpenses - lotExpense - otherExpense,
       'rows': rows,
       'monthly': monthly,
       'hasUnconverted': rows.any((r) => r['shown'] == null),
@@ -240,7 +245,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
               const Text('Desglose de gastos', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
               const SizedBox(height: 10),
               Row(children: [
-                Expanded(child: _SummaryTile(title: 'Compras de alimentos', value: feed, currency: currency, icon: Icons.grass_rounded, color: const Color(0xFF4D9BCB))),
+                Expanded(child: _SummaryTile(title: 'Alimentos y molienda', value: feed, currency: currency, icon: Icons.grass_rounded, color: const Color(0xFF4D9BCB))),
                 const SizedBox(width: 10),
                 Expanded(child: _SummaryTile(title: 'Gastos totales', value: expenses, currency: currency, icon: Icons.receipt_long_rounded, color: _gold)),
               ]),
@@ -294,7 +299,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
                   ),
                 )),
               const SizedBox(height: 8),
-              Text('Las compras de alimento aparecen en el historial, pero el costo se incorpora a los gastos cuando se registra el consumo real. Así se evita contar dos veces el mismo alimento.', style: TextStyle(fontSize: 11, color: Colors.grey.shade600, height: 1.4)),
+              Text('El gasto de alimentos incluye el inventario inicial, las compras y la molienda. Las entregas y consumos aparecen en el historial, pero no se suman otra vez para evitar duplicar el costo.', style: TextStyle(fontSize: 11, color: Colors.grey.shade600, height: 1.4)),
             ],
           ),
         );
