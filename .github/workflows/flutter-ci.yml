@@ -22,6 +22,8 @@ jobs:
         run: flutter create --platforms=android --project-name porci_control .
       - name: Install dependencies
         run: flutter pub get
+      - name: Generate Android launcher icons
+        run: dart run flutter_launcher_icons
       - name: Analyze
         run: flutter analyze
       - name: Run tests
