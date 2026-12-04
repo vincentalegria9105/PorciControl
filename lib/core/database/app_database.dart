@@ -13,9 +13,17 @@ class AppDatabase {
     final root = await getDatabasesPath();
     _database = await openDatabase(
       p.join(root, 'porcicontrol.db'),
-      version: 1,
+      version: 2,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
+      },
+      onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 2) {
+          await db.execute("ALTER TABLE feed_items ADD COLUMN stock_sacks TEXT NOT NULL DEFAULT '0'");
+          await db.execute("ALTER TABLE feed_items ADD COLUMN average_cost_per_sack TEXT NOT NULL DEFAULT '0'");
+          await db.execute("ALTER TABLE feed_movements ADD COLUMN quantity_sacks TEXT NOT NULL DEFAULT '0'");
+          await db.execute("ALTER TABLE feeding_deliveries ADD COLUMN quantity_sacks TEXT NOT NULL DEFAULT '0'");
+        }
       },
       onCreate: (db, version) async {
         await db.execute('''
@@ -52,6 +60,8 @@ class AppDatabase {
             unit TEXT NOT NULL DEFAULT 'kg',
             stock_kg TEXT NOT NULL DEFAULT '0',
             average_cost_per_kg TEXT NOT NULL DEFAULT '0',
+            stock_sacks TEXT NOT NULL DEFAULT '0',
+            average_cost_per_sack TEXT NOT NULL DEFAULT '0',
             currency TEXT NOT NULL DEFAULT 'USD',
             min_stock_kg TEXT NOT NULL DEFAULT '0',
             created_at TEXT NOT NULL
@@ -63,6 +73,7 @@ class AppDatabase {
             feed_item_id INTEGER NOT NULL REFERENCES feed_items(id),
             movement_type TEXT NOT NULL,
             quantity_kg TEXT NOT NULL,
+            quantity_sacks TEXT NOT NULL DEFAULT '0',
             unit_cost TEXT NOT NULL DEFAULT '0',
             currency TEXT NOT NULL DEFAULT 'USD',
             reference_id TEXT,
@@ -87,6 +98,7 @@ class AppDatabase {
             lot_id INTEGER NOT NULL REFERENCES lots(id),
             feed_item_id INTEGER NOT NULL REFERENCES feed_items(id),
             quantity_kg TEXT NOT NULL,
+            quantity_sacks TEXT NOT NULL DEFAULT '0',
             delivered_at TEXT NOT NULL,
             note TEXT,
             inventory_movement_id INTEGER REFERENCES feed_movements(id),
@@ -196,4 +208,51 @@ class AppDatabase {
       });
     });
   }
+
+  /// Posts a sack-based feed delivery to a lot and deducts sack inventory atomically.
+  /// The weighted average cost per sack is snapshotted in the movement for lot costing.
+  Future<int> registerSackDelivery({
+    required int lotId,
+    required int feedItemId,
+    required String quantitySacks,
+    required DateTime deliveredAt,
+    String? note,
+  }) async {
+    final quantity = double.tryParse(quantitySacks);
+    if (quantity == null || quantity <= 0) {
+      throw ArgumentError('La cantidad de sacos debe ser mayor que cero.');
+    }
+    final db = await database;
+    return db.transaction((txn) async {
+      final rows = await txn.query('feed_items', where: 'id = ?', whereArgs: [feedItemId], limit: 1);
+      if (rows.isEmpty) throw StateError('El alimento no existe.');
+      final item = rows.first;
+      final stock = double.tryParse(item['stock_sacks'] as String? ?? '0') ?? 0;
+      if (stock < quantity) throw StateError('No hay suficientes sacos en inventario.');
+      final averageCost = item['average_cost_per_sack'] as String? ?? '0';
+      final movementId = await txn.insert('feed_movements', {
+        'feed_item_id': feedItemId,
+        'movement_type': 'consumption',
+        'quantity_kg': '0',
+        'quantity_sacks': (-quantity).toStringAsFixed(3),
+        'unit_cost': averageCost,
+        'currency': item['currency'],
+        'occurred_at': deliveredAt.toIso8601String(),
+        'note': note,
+      });
+      await txn.update('feed_items', {
+        'stock_sacks': (stock - quantity).toStringAsFixed(3),
+      }, where: 'id = ?', whereArgs: [feedItemId]);
+      return txn.insert('feeding_deliveries', {
+        'lot_id': lotId,
+        'feed_item_id': feedItemId,
+        'quantity_kg': '0',
+        'quantity_sacks': quantity.toStringAsFixed(3),
+        'delivered_at': deliveredAt.toIso8601String(),
+        'note': note,
+        'inventory_movement_id': movementId,
+      });
+    });
+  }
+
 }

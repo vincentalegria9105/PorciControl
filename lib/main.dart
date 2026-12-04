@@ -60,10 +60,10 @@ class PorciControlApp extends StatelessWidget {
         ),
       ),
       darkTheme: ThemeData(useMaterial3: true, brightness: Brightness.dark, scaffoldBackgroundColor: Colors.black,
-        colorScheme: const ColorScheme.dark(primary: Color(0xFFD6A84F), secondary: Color(0xFFD6A84F), surface: Color(0xFF101010)),
+        colorScheme: const ColorScheme.dark(primary: Color(0xFFD6A84F), secondary: Color(0xFFD6A84F), surface: Colors.black),
         appBarTheme: const AppBarTheme(backgroundColor: Colors.black, foregroundColor: Colors.white, elevation: 0),
-        cardTheme: CardThemeData(color: const Color(0xFF101010), elevation: 0, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: const BorderSide(color: Color(0xFF292929)))),
-        inputDecorationTheme: InputDecorationTheme(filled: true, fillColor: const Color(0xFF121212), border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: Color(0xFF333333)))),
+        cardTheme: CardThemeData(color: Colors.black, elevation: 0, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: const BorderSide(color: Color(0xFF292929)))),
+        inputDecorationTheme: InputDecorationTheme(filled: true, fillColor: const Color(0xFF080808), border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: Color(0xFF242424)))),
         navigationBarTheme: const NavigationBarThemeData(backgroundColor: Colors.black, indicatorColor: Color(0xFF292216))),
       home: const AppShell(),
     ));

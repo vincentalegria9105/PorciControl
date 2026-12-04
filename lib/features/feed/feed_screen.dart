@@ -1,6 +1,7 @@
 // ignore_for_file: deprecated_member_use
 
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/database/app_database.dart';
 
@@ -20,22 +21,18 @@ class _FeedScreenState extends State<FeedScreen> {
 
   Future<void> _addStock(Map<String, Object?> item) async {
     final quantity = TextEditingController();
-    final cost = TextEditingController();
+    final totalCost = TextEditingController();
     final key = GlobalKey<FormState>();
+    final prefs = await SharedPreferences.getInstance();
+    final currency = prefs.getString('display_currency') == 'cup' ? 'CUP' : 'USD';
     final saved = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Registrar entrada de alimento'),
+        title: const Text('Registrar entrada de sacos'),
         content: Form(key: key, child: Column(mainAxisSize: MainAxisSize.min, children: [
-          TextFormField(controller: quantity, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Cantidad recibida (kg)'), validator: (v) {
-            final n = double.tryParse((v ?? '').replaceAll(',', '.'));
-            return n == null || n <= 0 ? 'Cantidad inválida' : null;
-          }),
+          TextFormField(controller: quantity, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Cantidad de sacos'), validator: _positiveNumber),
           const SizedBox(height: 10),
-          TextFormField(controller: cost, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Costo por kg (USD)'), validator: (v) {
-            final n = double.tryParse((v ?? '').replaceAll(',', '.'));
-            return n == null || n < 0 ? 'Costo inválido' : null;
-          }),
+          TextFormField(controller: totalCost, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: 'Costo total de la entrada ($currency)'), validator: _positiveOrZero),
         ])),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
@@ -44,28 +41,29 @@ class _FeedScreenState extends State<FeedScreen> {
       ),
     );
     if (saved == true) {
-      final qty = double.parse(quantity.text.replaceAll(',', '.'));
-      final unitCost = double.parse(cost.text.replaceAll(',', '.'));
+      final sacks = double.parse(quantity.text.replaceAll(',', '.'));
+      final cost = double.parse(totalCost.text.replaceAll(',', '.'));
       final db = await AppDatabase.instance.database;
       await db.transaction((txn) async {
         final rows = await txn.query('feed_items', where: 'id = ?', whereArgs: [item['id']], limit: 1);
         final current = rows.first;
-        final oldQty = double.tryParse(current['stock_kg'] as String) ?? 0;
-        final oldCost = double.tryParse(current['average_cost_per_kg'] as String) ?? 0;
-        final newQty = oldQty + qty;
-        final average = ((oldQty * oldCost) + (qty * unitCost)) / newQty;
+        final oldSacks = double.tryParse(current['stock_sacks'] as String? ?? '0') ?? 0;
+        final oldAverage = double.tryParse(current['average_cost_per_sack'] as String? ?? '0') ?? 0;
+        final newSacks = oldSacks + sacks;
+        final average = ((oldSacks * oldAverage) + cost) / newSacks;
         final now = DateTime.now().toIso8601String();
-        await txn.update('feed_items', {'stock_kg': newQty.toStringAsFixed(3), 'average_cost_per_kg': average.toStringAsFixed(4)}, where: 'id = ?', whereArgs: [item['id']]);
+        await txn.update('feed_items', {'stock_sacks': newSacks.toStringAsFixed(3), 'average_cost_per_sack': average.toStringAsFixed(4), 'currency': currency}, where: 'id = ?', whereArgs: [item['id']]);
         await txn.insert('feed_movements', {
           'feed_item_id': item['id'], 'movement_type': 'purchase',
-          'quantity_kg': qty.toStringAsFixed(3), 'unit_cost': unitCost.toStringAsFixed(4),
-          'currency': 'USD', 'occurred_at': now, 'note': 'Entrada de inventario',
+          'quantity_kg': '0', 'quantity_sacks': sacks.toStringAsFixed(3),
+          'unit_cost': (cost / sacks).toStringAsFixed(4),
+          'currency': currency, 'occurred_at': now, 'note': 'Entrada de $sacks sacos',
         });
       });
       if (mounted) setState(() {});
     }
     quantity.dispose();
-    cost.dispose();
+    totalCost.dispose();
   }
 
   Future<void> _registerDelivery(Map<String, Object?> item) async {
@@ -73,7 +71,7 @@ class _FeedScreenState extends State<FeedScreen> {
     final lots = await db.query('lots', where: 'archived = 0', orderBy: 'name');
     if (!mounted) return;
     if (lots.isEmpty) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Primero crea un lote en Granja.')));
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Primero crea un lote en Granja.')));
       return;
     }
     final quantity = TextEditingController();
@@ -82,21 +80,18 @@ class _FeedScreenState extends State<FeedScreen> {
     final saved = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(builder: (ctx, setDialog) => AlertDialog(
-        title: const Text('Confirmar entrega real'),
+        title: const Text('Registrar sacos utilizados en un corral'),
         content: Form(key: key, child: Column(mainAxisSize: MainAxisSize.min, children: [
           DropdownButtonFormField<int>(
             value: selectedLot,
-            decoration: const InputDecoration(labelText: 'Lote que recibe'),
+            decoration: const InputDecoration(labelText: 'Corral / lote'),
             items: lots.map((lot) => DropdownMenuItem(value: lot['id'] as int, child: Text(lot['name'] as String))).toList(),
             onChanged: (v) => setDialog(() => selectedLot = v ?? selectedLot),
           ),
           const SizedBox(height: 10),
-          TextFormField(controller: quantity, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Cantidad entregada (kg)'), validator: (v) {
-            final n = double.tryParse((v ?? '').replaceAll(',', '.'));
-            return n == null || n <= 0 ? 'Cantidad inválida' : null;
-          }),
+          TextFormField(controller: quantity, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Cantidad de sacos utilizados'), validator: _positiveNumber),
           const SizedBox(height: 8),
-          const Text('El stock se descuenta únicamente al confirmar la entrega.', style: TextStyle(fontSize: 12)),
+          const Text('El inventario y el costo de alimentación del lote se actualizan al confirmar.', style: TextStyle(fontSize: 12)),
         ])),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
@@ -106,15 +101,15 @@ class _FeedScreenState extends State<FeedScreen> {
     );
     if (saved == true) {
       try {
-        await AppDatabase.instance.registerFeedDelivery(
+        await AppDatabase.instance.registerSackDelivery(
           lotId: selectedLot,
           feedItemId: item['id'] as int,
-          quantityKg: double.parse(quantity.text.replaceAll(',', '.')).toString(),
+          quantitySacks: quantity.text.replaceAll(',', '.'),
           deliveredAt: DateTime.now(),
         );
         if (mounted) {
           setState(() {});
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Entrega registrada e inventario actualizado.')));
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Sacos asignados al lote e inventario actualizado.')));
         }
       } catch (error) {
         if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString())));
@@ -126,8 +121,7 @@ class _FeedScreenState extends State<FeedScreen> {
   Future<void> _addFeed() async {
     final name = TextEditingController();
     final sacks = TextEditingController(text: '1');
-    final kgPerSack = TextEditingController(text: '40');
-    final costPerSack = TextEditingController(text: '0');
+    final totalCost = TextEditingController(text: '0');
     final key = GlobalKey<FormState>();
     final prefs = await SharedPreferences.getInstance();
     final currency = prefs.getString('display_currency') == 'cup' ? 'CUP' : 'USD';
@@ -138,29 +132,34 @@ class _FeedScreenState extends State<FeedScreen> {
         const SizedBox(height: 10),
         TextFormField(controller: sacks, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Cantidad de sacos'), validator: _positiveNumber),
         const SizedBox(height: 10),
-        TextFormField(controller: kgPerSack, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Peso de cada saco (kg)'), validator: _positiveNumber),
-        const SizedBox(height: 10),
-        TextFormField(controller: costPerSack, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: 'Costo por saco ($currency)'), validator: _positiveOrZero),
+        TextFormField(controller: totalCost, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: 'Costo total ($currency)'), validator: _positiveOrZero),
         const SizedBox(height: 8),
-        Text('El inventario se calculará automáticamente en kilogramos. Moneda: $currency.', style: const TextStyle(fontSize: 12)),
+        Text('El costo por saco se calculará automáticamente en $currency.', style: const TextStyle(fontSize: 12)),
       ])),
       actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')), FilledButton(onPressed: () { if (key.currentState!.validate()) Navigator.pop(ctx, true); }, child: const Text('Guardar'))],
     ));
     if (saved == true) {
       final count = double.parse(sacks.text.replaceAll(',', '.'));
-      final kg = double.parse(kgPerSack.text.replaceAll(',', '.'));
-      final totalKg = count * kg;
-      final totalCost = count * double.parse(costPerSack.text.replaceAll(',', '.'));
-      final perKg = totalCost / totalKg;
+      final cost = double.parse(totalCost.text.replaceAll(',', '.'));
+      final perSack = cost / count;
       final db = await AppDatabase.instance.database;
       await db.transaction((txn) async {
         final now = DateTime.now().toIso8601String();
-        final id = await txn.insert('feed_items', {'name': name.text.trim(), 'stock_kg': totalKg.toStringAsFixed(3), 'average_cost_per_kg': perKg.toStringAsFixed(4), 'currency': currency, 'created_at': now});
-        await txn.insert('feed_movements', {'feed_item_id': id, 'movement_type': 'opening_balance', 'quantity_kg': totalKg.toStringAsFixed(3), 'unit_cost': perKg.toStringAsFixed(4), 'currency': currency, 'occurred_at': now, 'note': 'Existencia inicial: $count sacos de $kg kg'});
+        final id = await txn.insert('feed_items', {
+          'name': name.text.trim(), 'stock_kg': '0', 'average_cost_per_kg': '0',
+          'stock_sacks': count.toStringAsFixed(3), 'average_cost_per_sack': perSack.toStringAsFixed(4),
+          'currency': currency, 'created_at': now,
+        });
+        await txn.insert('feed_movements', {
+          'feed_item_id': id, 'movement_type': 'opening_balance',
+          'quantity_kg': '0', 'quantity_sacks': count.toStringAsFixed(3),
+          'unit_cost': perSack.toStringAsFixed(4), 'currency': currency,
+          'occurred_at': now, 'note': 'Existencia inicial: $count sacos',
+        });
       });
       if (mounted) setState(() {});
     }
-    name.dispose(); sacks.dispose(); kgPerSack.dispose(); costPerSack.dispose();
+    name.dispose(); sacks.dispose(); totalCost.dispose();
   }
 
   String? _positiveNumber(String? value) {
@@ -187,7 +186,7 @@ class _FeedScreenState extends State<FeedScreen> {
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) return const Center(child: CircularProgressIndicator());
           final items = snapshot.data ?? [];
-          final totalKg = items.fold<double>(0, (sum, item) => sum + (double.tryParse(item['stock_kg'] as String) ?? 0));
+          final totalSacks = items.fold<double>(0, (sum, item) => sum + (double.tryParse(item['stock_sacks'] as String? ?? '0') ?? 0));
           return ListView(
             padding: const EdgeInsets.fromLTRB(18, 18, 18, 100),
             children: [
@@ -197,9 +196,9 @@ class _FeedScreenState extends State<FeedScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('Existencia total', style: TextStyle(color: Color(0xFFDCE8E0))),
+                    const Text('Sacos disponibles', style: TextStyle(color: Color(0xFFDCE8E0))),
                     const SizedBox(height: 6),
-                    Text('${totalKg.toStringAsFixed(2)} kg', style: const TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w800)),
+                    Text('${totalSacks.toStringAsFixed(2)} sacos', style: const TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w800)),
                     const SizedBox(height: 5),
                     Text('${items.length} tipos de alimento registrados', style: const TextStyle(color: Color(0xFFDCE8E0))),
                   ],
@@ -221,15 +220,15 @@ class _FeedScreenState extends State<FeedScreen> {
                 ))
               else
                 ...items.map((item) {
-                  final quantity = double.tryParse(item['stock_kg'] as String) ?? 0;
-                  final minimum = double.tryParse(item['min_stock_kg'] as String) ?? 0;
+                  final quantity = double.tryParse(item['stock_sacks'] as String? ?? '0') ?? 0;
+                  final minimum = 0.0;
                   final low = quantity <= minimum;
                   return Card(
                     margin: const EdgeInsets.only(bottom: 10),
                     child: ListTile(
                       leading: CircleAvatar(backgroundColor: low ? const Color(0xFFFFF0DA) : const Color(0xFFE7EFE9), child: Icon(Icons.grain_rounded, color: low ? const Color(0xFF9A641D) : const Color(0xFF173F35))),
                       title: Text(item['name'] as String, style: const TextStyle(fontWeight: FontWeight.w800)),
-                      subtitle: Text('Costo promedio: ${item['average_cost_per_kg']} ${item['currency']}/kg'),
+                      subtitle: Text('Costo promedio: ${item['average_cost_per_sack']} ${item['currency']}/saco'),
                       trailing: PopupMenuButton<String>(
                         tooltip: 'Acciones de inventario',
                         onSelected: (action) {
@@ -241,7 +240,7 @@ class _FeedScreenState extends State<FeedScreen> {
                           PopupMenuItem(value: 'delivery', child: Text('Confirmar entrega a lote')),
                         ],
                         child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
-                          Text('${quantity.toStringAsFixed(2)} kg', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                          Text('${quantity.toStringAsFixed(2)} sacos', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
                           if (low) const Text('Stock bajo', style: TextStyle(color: Color(0xFF9A641D), fontSize: 11)),
                           const Icon(Icons.more_horiz_rounded, size: 18, color: Color(0xFF68736D)),
                         ]),
