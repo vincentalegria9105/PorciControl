@@ -102,11 +102,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
       if (entry['kind'] == 'income') income += amount;
       if (entry['kind'] == 'expense') expenses += amount;
     }
-    final feedRows = await db.rawQuery("SELECT total_cost, currency, amount_usd_snapshot, usd_cup_rate_snapshot FROM feed_movements WHERE movement_type = 'consumption'");
+    final feedRows = await db.rawQuery("SELECT total_cost, currency, amount_usd_snapshot, usd_cup_rate_snapshot FROM feed_movements WHERE movement_type = 'purchase'");
     double feedCost = 0;
     for (final row in feedRows) {
       feedCost += convert(row['total_cost'], row['currency'], row['amount_usd_snapshot'], row['usd_cup_rate_snapshot']) ?? 0;
     }
+    final totalExpenses = expenses + feedCost;
     final lotRows = await db.query('financial_transactions',
       where: "reversed_by IS NULL AND category = 'lot_expense' AND kind = 'expense'");
     double lotCost = 0;
@@ -115,8 +116,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
     return {
       'animals': animals, 'sold': sold, 'lots': lots, 'stock': stockSacks,
-      'balance': income - expenses - feedCost,
-      'feed_cost': feedCost, 'lot_cost': lotCost,
+      'total_expenses': totalExpenses,
       'currency': currency, 'rate': currentRate,
     };
   }
@@ -159,11 +159,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 final sold = metrics['sold'] ?? 0;
                 final lots = metrics['lots'] ?? 0;
                 final stock = metrics['stock'] as double? ?? 0;
-                final balance = metrics['balance'] as double? ?? 0;
                 final currency = metrics['currency'] as String? ?? 'USD';
                 final rate = metrics['rate'] as double?;
-                final feedCost = metrics['feed_cost'] as double? ?? 0;
-                final lotCost = metrics['lot_cost'] as double? ?? 0;
+                final totalExpenses = metrics['total_expenses'] as double? ?? 0;
                 final shownCurrency = currency;
                 return Column(children: [
                   Row(children: [
@@ -175,13 +173,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   Row(children: [
                     Expanded(child: _MetricCard(title: 'Alimento en stock', value: '${stock.toStringAsFixed(2)} sacos', icon: Icons.grass_rounded, accent: const Color(0xFF477D9B))),
                     const SizedBox(width: 10),
-                    Expanded(child: _MetricCard(title: 'Balance', value: '${balance.toStringAsFixed(2)} $shownCurrency', icon: Icons.account_balance_wallet_rounded, accent: const Color(0xFF8A6AA8))),
-                  ]),
-                  const SizedBox(height: 10),
-                  Row(children: [
-                    Expanded(child: _MetricCard(title: 'Gasto de alimentos', value: '${feedCost.toStringAsFixed(2)} $shownCurrency', icon: Icons.grass_rounded, accent: const Color(0xFF477D9B))),
-                    const SizedBox(width: 10),
-                    Expanded(child: _MetricCard(title: 'Gastos de lotes', value: '${lotCost.toStringAsFixed(2)} $shownCurrency', icon: Icons.receipt_long_rounded, accent: const Color(0xFFB18135))),
+                    Expanded(child: _MetricCard(title: 'Gastos totales', value: '${totalExpenses.toStringAsFixed(2)} $shownCurrency', icon: Icons.account_balance_wallet_rounded, accent: const Color(0xFFB18135))),
                   ]),
                   const SizedBox(height: 10),
                   _MetricCard(title: 'USD según elTOQUE', value: rate == null ? 'Sin tasa guardada' : '1 USD = ${rate.toStringAsFixed(2)} CUP', icon: Icons.currency_exchange_rounded, accent: const Color(0xFF8A6AA8)),
