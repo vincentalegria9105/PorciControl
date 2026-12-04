@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/models/measurement_and_money.dart';
 import '../../core/services/el_toque_rate_service.dart';
@@ -202,8 +203,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
             child: const Text('Guardar token'),
           ),
           TextButton(
-            onPressed: () {},
-            child: const Text('Solicitar token en tasas-token.eltoque.com'),
+            onPressed: () => launchUrl(
+              Uri.parse('https://tasas-token.eltoque.com/'),
+              mode: LaunchMode.externalApplication,
+            ),
+            child: const Text('Solicitar token de API en elTOQUE'),
           ),
           const Divider(height: 30),
           const Text('Tasa manual de respaldo', style: TextStyle(fontWeight: FontWeight.w700)),
