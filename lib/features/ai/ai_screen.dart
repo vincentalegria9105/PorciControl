@@ -1,8 +1,9 @@
+// ignore_for_file: deprecated_member_use
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
-import 'package:sqflite/sqflite.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/database/app_database.dart';
@@ -226,7 +227,7 @@ class _AiScreenState extends State<AiScreen> {
             const SizedBox(height: 22),
             const Text('Biblioteca técnica consultada', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
             const SizedBox(height: 8),
-            _SourceLink(title: 'Iowa State University · Cómo reducir desperdicio de alimento', url: 'https://www.porkgateway.iastate.edu/resource/managing-feed-waste'),
+            const _SourceLink(title: 'Iowa State University · Cómo reducir desperdicio de alimento', url: 'https://www.porkgateway.iastate.edu/resource/managing-feed-waste'),
             _SourceLink(title: 'University of Minnesota · Medición de consumo y crecimiento', url: 'https://extension.umn.edu/agriculture/animals-and-livestock/swine/formulating-farm-specific-swine-diets'),
             _SourceLink(title: 'Ontario · Ajuste de comederos y presupuesto de alimento', url: 'https://www.ontario.ca/page/providing-feed-and-water-pigs'),
             _SourceLink(title: 'Kansas State · Alimentación por fases', url: 'https://www.asi.k-state.edu/extension/swine/swinenutritionguide/growfinish/phasefeeding.html'),
