@@ -206,7 +206,7 @@ class _AiScreenState extends State<AiScreen> {
             ]),
             const SizedBox(height: 10),
             Row(children: [
-              Expanded(child: _StatCard(label: 'Consumo 7 días', value: '${recentKg.toStringAsFixed(1)} kg', icon: Icons.grass_rounded)),
+              Expanded(child: _StatCard(label: 'Consumo 7 días', value: data['quantity_unit'] == 'kg' ? '${recentKg.toStringAsFixed(1)} kg' : '${recentSacks.toStringAsFixed(2)} sacos', icon: Icons.grass_rounded)),
               const SizedBox(width: 10),
               Expanded(child: _StatCard(label: 'Costo (moneda original)', value: recentCost.toStringAsFixed(2), icon: Icons.payments_outlined)),
             ]),
