@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import 'features/dashboard/dashboard_screen.dart';
+import 'app/app_shell.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -42,8 +42,20 @@ class PorciControlApp extends StatelessWidget {
             side: const BorderSide(color: Color(0xFFEAE9E2)),
           ),
         ),
+        inputDecorationTheme: InputDecorationTheme(
+          filled: true,
+          fillColor: const Color(0xFFF7F7F3),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(14),
+            borderSide: const BorderSide(color: Color(0xFFE4E5DE)),
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(14),
+            borderSide: const BorderSide(color: Color(0xFFE4E5DE)),
+          ),
+        ),
       ),
-      home: const DashboardScreen(),
+      home: const AppShell(),
     );
   }
 }
