@@ -1,6 +1,7 @@
 // ignore_for_file: deprecated_member_use
 
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/database/app_database.dart';
 
@@ -91,10 +92,13 @@ class _FarmScreenState extends State<FarmScreen> {
   }
 
   Future<void> _addLot() async {
-    final name = TextEditingController();
-    final breed = TextEditingController();
-    final notes = TextEditingController();
+    final countController = TextEditingController();
+    final priceController = TextEditingController();
+    final notesController = TextEditingController();
     final formKey = GlobalKey<FormState>();
+    final prefs = await SharedPreferences.getInstance();
+    final currency = prefs.getString('display_currency') == 'cup' ? 'CUP' : 'USD';
+    if (!mounted) return;
     final saved = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -102,21 +106,34 @@ class _FarmScreenState extends State<FarmScreen> {
         content: Form(
           key: formKey,
           child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextFormField(
-                  controller: name,
-                  autofocus: true,
-                  decoration: const InputDecoration(labelText: 'Nombre del lote', hintText: 'Ej. Engorde 01'),
-                  validator: (v) => v == null || v.trim().isEmpty ? 'Escribe un nombre.' : null,
-                ),
-                const SizedBox(height: 12),
-                TextField(controller: breed, decoration: const InputDecoration(labelText: 'Raza (opcional)')),
-                const SizedBox(height: 12),
-                TextField(controller: notes, maxLines: 2, decoration: const InputDecoration(labelText: 'Notas')),
-              ],
-            ),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              TextFormField(
+                controller: countController,
+                autofocus: true,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'Cantidad de cerdos en el lote'),
+                validator: (v) {
+                  final n = int.tryParse((v ?? '').trim());
+                  return n == null || n <= 0 ? 'Introduce una cantidad válida' : null;
+                },
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: priceController,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: InputDecoration(labelText: 'Precio total del lote ($currency)'),
+                validator: (v) {
+                  final n = double.tryParse((v ?? '').replaceAll(',', '.'));
+                  return n == null || n < 0 ? 'Introduce un precio válido' : null;
+                },
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: notesController,
+                maxLines: 3,
+                decoration: const InputDecoration(labelText: 'Nota (opcional)', hintText: 'Si ocurrió algo con el lote…'),
+              ),
+            ]),
           ),
         ),
         actions: [
@@ -128,20 +145,43 @@ class _FarmScreenState extends State<FarmScreen> {
       ),
     );
     if (saved == true) {
+      final count = int.parse(countController.text.trim());
+      final price = double.parse(priceController.text.replaceAll(',', '.'));
       final db = await AppDatabase.instance.database;
       final now = DateTime.now().toIso8601String();
-      await db.insert('lots', {
-        'name': name.text.trim(),
-        'breed': breed.text.trim().isEmpty ? null : breed.text.trim(),
-        'notes': notes.text.trim().isEmpty ? null : notes.text.trim(),
-        'start_date': now,
-        'created_at': now,
+      final existing = await db.rawQuery('SELECT COUNT(*) AS n FROM lots');
+      final lotNumber = (existing.first['n'] as int? ?? 0) + 1;
+      await db.transaction((txn) async {
+        final lotId = await txn.insert('lots', {
+          'name': 'Lote $lotNumber',
+          'declared_animal_count': count,
+          'purchase_price': price.toStringAsFixed(2),
+          'purchase_currency': currency,
+          'notes': notesController.text.trim().isEmpty ? null : notesController.text.trim(),
+          'start_date': now,
+          'created_at': now,
+        });
+        if (price > 0) {
+          final rate = prefs.getDouble('eltoque_usd_cup');
+          await txn.insert('financial_transactions', {
+            'kind': 'expense',
+            'category': 'lot_expense',
+            'description': 'Compra del Lote $lotNumber',
+            'amount': price.toStringAsFixed(2),
+            'currency': currency,
+            'usd_cup_rate_snapshot': rate?.toStringAsFixed(4),
+            'amount_usd_snapshot': currency == 'USD' ? price.toStringAsFixed(2) : (rate == null ? null : (price / rate).toStringAsFixed(2)),
+            'lot_id': lotId,
+            'occurred_at': now,
+            'created_at': now,
+          });
+        }
       });
       if (mounted) setState(() {});
     }
-    name.dispose();
-    breed.dispose();
-    notes.dispose();
+    countController.dispose();
+    priceController.dispose();
+    notesController.dispose();
   }
 
   @override
@@ -188,7 +228,7 @@ class _FarmScreenState extends State<FarmScreen> {
                         child: Icon(Icons.pets_rounded),
                       ),
                       title: Text(lot['name'] as String, style: const TextStyle(fontWeight: FontWeight.w800)),
-                      subtitle: Text('${lot['breed'] ?? 'Raza sin especificar'} · ${lot['animal_count']} animales'),
+                      subtitle: Text('${lot['animal_count']} registrados de ${lot['declared_animal_count']} cerdos · ${lot['purchase_price']} ${lot['purchase_currency']}'),
                       trailing: const Icon(Icons.chevron_right_rounded),
                       onTap: () => _addAnimal(lot['id'] as int, lot['name'] as String),
                     ),
