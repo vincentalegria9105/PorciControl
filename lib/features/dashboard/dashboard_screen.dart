@@ -94,12 +94,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
 
     final entries = await db.query('financial_transactions', where: 'reversed_by IS NULL');
-    double income = 0;
     double expenses = 0;
     for (final entry in entries) {
       final amount = convert(entry['amount'], entry['currency'], entry['amount_usd_snapshot'], entry['usd_cup_rate_snapshot']);
       if (amount == null) continue;
-      if (entry['kind'] == 'income') income += amount;
       if (entry['kind'] == 'expense') expenses += amount;
     }
     final feedRows = await db.rawQuery("SELECT total_cost, currency, amount_usd_snapshot, usd_cup_rate_snapshot FROM feed_movements WHERE movement_type = 'purchase'");
@@ -108,12 +106,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
       feedCost += convert(row['total_cost'], row['currency'], row['amount_usd_snapshot'], row['usd_cup_rate_snapshot']) ?? 0;
     }
     final totalExpenses = expenses + feedCost;
-    final lotRows = await db.query('financial_transactions',
-      where: "reversed_by IS NULL AND category = 'lot_expense' AND kind = 'expense'");
-    double lotCost = 0;
-    for (final row in lotRows) {
-      lotCost += convert(row['amount'], row['currency'], row['amount_usd_snapshot'], row['usd_cup_rate_snapshot']) ?? 0;
-    }
     return {
       'animals': animals, 'sold': sold, 'lots': lots, 'stock': stockSacks,
       'total_expenses': totalExpenses,
