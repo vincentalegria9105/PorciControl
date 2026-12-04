@@ -25,6 +25,7 @@ class _FeedScreenState extends State<FeedScreen> {
     final key = GlobalKey<FormState>();
     final prefs = await SharedPreferences.getInstance();
     final currency = prefs.getString('display_currency') == 'cup' ? 'CUP' : 'USD';
+    if (!mounted) return;
     final saved = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -125,6 +126,7 @@ class _FeedScreenState extends State<FeedScreen> {
     final key = GlobalKey<FormState>();
     final prefs = await SharedPreferences.getInstance();
     final currency = prefs.getString('display_currency') == 'cup' ? 'CUP' : 'USD';
+    if (!mounted) return;
     final saved = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
       title: const Text('Agregar alimento'),
       content: Form(key: key, child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -221,7 +223,7 @@ class _FeedScreenState extends State<FeedScreen> {
               else
                 ...items.map((item) {
                   final quantity = double.tryParse(item['stock_sacks'] as String? ?? '0') ?? 0;
-                  final minimum = 0.0;
+                  const minimum = 0.0;
                   final low = quantity <= minimum;
                   return Card(
                     margin: const EdgeInsets.only(bottom: 10),
