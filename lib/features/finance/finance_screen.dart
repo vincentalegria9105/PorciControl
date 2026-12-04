@@ -75,7 +75,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
     double income = 0;
     double lotExpense = 0;
     double otherExpense = 0;
-    double feedConsumed = 0;
+    double feedPurchases = 0;
 
     for (final tx in transactions) {
       final kind = tx['kind']?.toString() ?? '';
@@ -95,6 +95,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
         'currency': tx['currency']?.toString() ?? 'USD',
         'shown': shown,
         'counted': counted,
+        'series': isIncome ? 'income' : 'other',
       });
     }
 
@@ -103,7 +104,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
       final amount = _number(movement['total_cost']) ?? 0;
       final shown = inDisplayCurrency(amount, movement['currency'], movement['amount_usd_snapshot'], movement['usd_cup_rate_snapshot']);
       final consumed = type == 'consumption';
-      if (consumed && shown != null) feedConsumed += shown;
+      if (type == 'purchase' && shown != null) feedPurchases += shown;
       rows.add({
         'date': movement['occurred_at']?.toString() ?? '',
         'type': consumed ? 'Consumo de alimento' : 'Compra de alimento',
@@ -111,7 +112,8 @@ class _FinanceScreenState extends State<FinanceScreen> {
         'amount': amount,
         'currency': movement['currency']?.toString() ?? 'USD',
         'shown': shown,
-        'counted': consumed,
+        'counted': type == 'purchase',
+        'series': type == 'purchase' ? 'feed' : 'consumption',
       });
     }
 
@@ -121,22 +123,26 @@ class _FinanceScreenState extends State<FinanceScreen> {
     for (var offset = 5; offset >= 0; offset--) {
       final month = DateTime(now.year, now.month - offset);
       double monthIncome = 0;
-      double monthExpense = 0;
+      double monthFeed = 0;
+      double monthOther = 0;
       for (final row in rows) {
         final parsed = DateTime.tryParse(row['date'] as String);
         if (parsed == null || parsed.year != month.year || parsed.month != month.month || row['counted'] != true) continue;
         final shown = row['shown'] as double?;
         if (shown == null) continue;
-        if (row['type'] == 'Venta de cerdos') {
+        if (row['series'] == 'income') {
           monthIncome += shown;
-        } else {
-          monthExpense += shown;
+        } else if (row['series'] == 'feed') {
+          monthFeed += shown;
+        } else if (row['series'] == 'other') {
+          monthOther += shown;
         }
       }
       monthly.add({
         'label': const ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'][month.month - 1],
         'income': monthIncome,
-        'expense': monthExpense,
+        'feed': monthFeed,
+        'other': monthOther,
       });
     }
 
@@ -144,10 +150,10 @@ class _FinanceScreenState extends State<FinanceScreen> {
       'currency': currency,
       'rate': currentRate,
       'income': income,
-      'feed': feedConsumed,
+      'feed': feedPurchases,
       'lot': lotExpense,
       'other': otherExpense,
-      'net': income - feedConsumed - lotExpense - otherExpense,
+      'net': income - feedPurchases - lotExpense - otherExpense,
       'rows': rows,
       'monthly': monthly,
       'hasUnconverted': rows.any((r) => r['shown'] == null),
@@ -230,12 +236,12 @@ class _FinanceScreenState extends State<FinanceScreen> {
                 ]),
               ),
               const SizedBox(height: 18),
-              const Text('Indicadores principales', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
+              const Text('Desglose de gastos', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
               const SizedBox(height: 10),
               Row(children: [
-                Expanded(child: _SummaryTile(title: 'Alimento consumido', value: feed, currency: currency, icon: Icons.grass_rounded, color: _green)),
+                Expanded(child: _SummaryTile(title: 'Compras de alimentos', value: feed, currency: currency, icon: Icons.grass_rounded, color: const Color(0xFF4D9BCB))),
                 const SizedBox(width: 10),
-                Expanded(child: _SummaryTile(title: 'Gastos de lotes', value: lot, currency: currency, icon: Icons.receipt_long_rounded, color: _gold)),
+                Expanded(child: _SummaryTile(title: 'Gastos de lotes', value: lot + other, currency: currency, icon: Icons.receipt_long_rounded, color: _gold)),
               ]),
               const SizedBox(height: 18),
               const Text('Rendimiento · últimos 6 meses', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
@@ -248,8 +254,10 @@ class _FinanceScreenState extends State<FinanceScreen> {
                   const SizedBox(height: 10),
                   const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                     _LegendDot(color: _green, label: 'Ingresos'),
-                    SizedBox(width: 22),
-                    _LegendDot(color: _gold, label: 'Gastos'),
+                    SizedBox(width: 14),
+                    _LegendDot(color: const Color(0xFF4D9BCB), label: 'Alimentos'),
+                    SizedBox(width: 14),
+                    _LegendDot(color: _gold, label: 'Otros gastos'),
                   ]),
                 ]),
               ),
@@ -358,11 +366,13 @@ class _FinanceChartPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     if (months.isEmpty) return;
     final income = months.map((m) => m['income'] as double).toList();
-    final expense = months.map((m) => m['expense'] as double).toList();
-    final maxValue = [...income, ...expense].fold<double>(1, (a, b) => a > b ? a : b);
+    final feed = months.map((m) => m['feed'] as double).toList();
+    final other = months.map((m) => m['other'] as double).toList();
+    final maxValue = [...income, ...feed, ...other].fold<double>(1, (a, b) => a > b ? a : b);
     final grid = Paint()..color = Colors.white.withValues(alpha: .10)..strokeWidth = 1;
     final incomePaint = Paint()..color = _green;
-    final expensePaint = Paint()..color = _gold;
+    final feedPaint = Paint()..color = const Color(0xFF4D9BCB);
+    final otherPaint = Paint()..color = _gold;
     const top = 8.0;
     const bottom = 25.0;
     final chartHeight = size.height - top - bottom;
@@ -371,14 +381,16 @@ class _FinanceChartPainter extends CustomPainter {
       canvas.drawLine(Offset(0, y), Offset(size.width, y), grid);
     }
     final slot = size.width / months.length;
-    final barWidth = (slot * .25).clamp(5.0, 15.0);
+    final barWidth = (slot * .19).clamp(4.0, 11.0);
     final textPainter = TextPainter(textDirection: TextDirection.ltr);
     for (var i = 0; i < months.length; i++) {
       final x = slot * i + slot / 2;
       final ih = chartHeight * income[i] / maxValue;
-      final eh = chartHeight * expense[i] / maxValue;
-      canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(x - barWidth - 2, top + chartHeight - ih, barWidth, ih), const Radius.circular(4)), incomePaint);
-      canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(x + 2, top + chartHeight - eh, barWidth, eh), const Radius.circular(4)), expensePaint);
+      final fh = chartHeight * feed[i] / maxValue;
+      final oh = chartHeight * other[i] / maxValue;
+      canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(x - barWidth - 4, top + chartHeight - ih, barWidth, ih), const Radius.circular(4)), incomePaint);
+      canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(x - barWidth / 2, top + chartHeight - fh, barWidth, fh), const Radius.circular(4)), feedPaint);
+      canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromRectAndRadius(Rect.fromLTWH(x + 4, top + chartHeight - oh, barWidth, oh), const Radius.circular(4)).outerRect, const Radius.circular(4)), otherPaint);
       textPainter.text = TextSpan(text: months[i]['label'] as String, style: const TextStyle(color: Colors.white70, fontSize: 10));
       textPainter.layout();
       textPainter.paint(canvas, Offset(x - textPainter.width / 2, size.height - 17));
