@@ -32,9 +32,13 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       final prefs = await SharedPreferences.getInstance();
       final token = await _secureStorage.read(key: 'eltoque_api_token');
       if (token == null || token.trim().isEmpty) return;
+      final today = DateTime.now();
+      final dayKey = '\${today.year.toString().padLeft(4, '0')}-\${today.month.toString().padLeft(2, '0')}-\${today.day.toString().padLeft(2, '0')}';
+      if (prefs.getString('eltoque_last_auto_refresh_day') == dayKey) return;
       final rate = await ElToqueRateService().fetchUsdCup(token);
       await prefs.setDouble('eltoque_usd_cup', rate.cupPerUsd);
       await prefs.setString('eltoque_rate_date', rate.fetchedAt.toIso8601String());
+      await prefs.setString('eltoque_last_auto_refresh_day', dayKey);
       if (mounted) setState(() {});
     } catch (_) {
       // Keep the last cached/manual rate when offline or the API is unavailable.
