@@ -23,6 +23,16 @@ class _FeedScreenState extends State<FeedScreen> {
     return value;
   }
 
+  String _costLabel(Map<String, Object?> item) {
+    final from = item['currency'] as String? ?? 'USD';
+    if (_exchangeRate == null && from != _displayCurrency) {
+      final value = double.tryParse(item['average_cost_per_sack'] as String? ?? '0') ?? 0;
+      return '${value.toStringAsFixed(2)} $from/saco';
+    }
+    final value = _convert(double.tryParse(item['average_cost_per_sack'] as String? ?? '0') ?? 0, from);
+    return '${value.toStringAsFixed(2)} $_displayCurrency/saco';
+  }
+
   Future<List<Map<String, Object?>>> _loadItems() async {
     final prefs = await SharedPreferences.getInstance();
     _displayCurrency = prefs.getString('display_currency') == 'cup' ? 'CUP' : 'USD';
