@@ -6,8 +6,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/database/app_database.dart';
 
+const Color forest = Color(0xFF173F35);
+
 class DashboardScreen extends StatefulWidget {
-  static const Color forest = Color(0xFF173F35);
   const DashboardScreen({super.key, required this.onNavigate, required this.refreshToken});
   final ValueChanged<int> onNavigate;
   final int refreshToken;
@@ -198,7 +199,7 @@ class _MetricCard extends StatelessWidget {
     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Container(width: 34, height: 34, decoration: BoxDecoration(color: accent.withValues(alpha: .11), borderRadius: BorderRadius.circular(11)), child: Icon(icon, color: accent, size: 19)),
       const SizedBox(height: 13),
-      Text(value, style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w900, color: DashboardScreen.forest)),
+      Text(value, style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w900, color: forest)),
       const SizedBox(height: 3),
       Text(title, style: const TextStyle(fontSize: 11, color: Color(0xFF728078))),
     ]),
