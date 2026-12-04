@@ -82,6 +82,7 @@ class DashboardScreen extends StatelessWidget {
                 final rate = metrics['rate'] as double?;
                 final feedCost = metrics['feed_cost'] as double? ?? 0;
                 final lotCost = metrics['lot_cost'] as double? ?? 0;
+                final shownCurrency = currency == 'CUP' && rate == null ? 'USD' : currency;
                 return Column(children: [
                   Row(children: [
                     Expanded(child: _MetricCard(title: 'Animales activos', value: '$animals', icon: Icons.pets_rounded, accent: const Color(0xFF28734D))),
@@ -92,13 +93,13 @@ class DashboardScreen extends StatelessWidget {
                   Row(children: [
                     Expanded(child: _MetricCard(title: 'Alimento en stock', value: '${stock.toStringAsFixed(2)} sacos', icon: Icons.grass_rounded, accent: const Color(0xFF477D9B))),
                     const SizedBox(width: 10),
-                    Expanded(child: _MetricCard(title: 'Balance', value: '${(currency == 'CUP' && rate != null ? balance * rate : balance).toStringAsFixed(2)} $currency', icon: Icons.account_balance_wallet_rounded, accent: const Color(0xFF8A6AA8))),
+                    Expanded(child: _MetricCard(title: 'Balance', value: '${(currency == 'CUP' && rate != null ? balance * rate : balance).toStringAsFixed(2)} $shownCurrency', icon: Icons.account_balance_wallet_rounded, accent: const Color(0xFF8A6AA8))),
                   ]),
                   const SizedBox(height: 10),
                   Row(children: [
-                    Expanded(child: _MetricCard(title: 'Gasto de alimentos', value: '${feedCost.toStringAsFixed(2)} $currency', icon: Icons.grass_rounded, accent: const Color(0xFF477D9B))),
+                    Expanded(child: _MetricCard(title: 'Gasto de alimentos', value: '${feedCost.toStringAsFixed(2)} $shownCurrency', icon: Icons.grass_rounded, accent: const Color(0xFF477D9B))),
                     const SizedBox(width: 10),
-                    Expanded(child: _MetricCard(title: 'Gastos de lotes', value: '${lotCost.toStringAsFixed(2)} $currency', icon: Icons.receipt_long_rounded, accent: const Color(0xFFB18135))),
+                    Expanded(child: _MetricCard(title: 'Gastos de lotes', value: '${lotCost.toStringAsFixed(2)} $shownCurrency', icon: Icons.receipt_long_rounded, accent: const Color(0xFFB18135))),
                   ]),
                   const SizedBox(height: 10),
                   _MetricCard(title: 'USD según elTOQUE', value: rate == null ? 'Sin tasa guardada' : '1 USD = ${rate.toStringAsFixed(2)} CUP', icon: Icons.currency_exchange_rounded, accent: const Color(0xFF8A6AA8)),
