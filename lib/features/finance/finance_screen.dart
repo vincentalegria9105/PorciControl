@@ -74,6 +74,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
     final rows = <Map<String, Object?>>[];
     double income = 0;
     double lotExpense = 0;
+    double otherExpense = 0;
     double feedConsumed = 0;
 
     for (final tx in transactions) {
@@ -81,9 +82,11 @@ class _FinanceScreenState extends State<FinanceScreen> {
       final category = tx['category']?.toString() ?? '';
       final shown = inDisplayCurrency(tx['amount'], tx['currency'], tx['amount_usd_snapshot'], tx['usd_cup_rate_snapshot']);
       final isIncome = kind == 'income';
-      final counted = isIncome || (kind == 'expense' && category == 'lot_expense');
+      final counted = isIncome || kind == 'expense';
       if (isIncome && shown != null) income += shown;
-      if (kind == 'expense' && category == 'lot_expense' && shown != null) lotExpense += shown;
+      if (kind == 'expense' && shown != null) {
+        if (category == 'lot_expense') { lotExpense += shown; } else { otherExpense += shown; }
+      }
       rows.add({
         'date': tx['occurred_at']?.toString() ?? '',
         'type': isIncome ? 'Venta de cerdos' : (category == 'lot_expense' ? 'Gasto del lote' : 'Otro gasto'),
@@ -143,7 +146,8 @@ class _FinanceScreenState extends State<FinanceScreen> {
       'income': income,
       'feed': feedConsumed,
       'lot': lotExpense,
-      'net': income - feedConsumed - lotExpense,
+      'other': otherExpense,
+      'net': income - feedConsumed - lotExpense - otherExpense,
       'rows': rows,
       'monthly': monthly,
       'hasUnconverted': rows.any((r) => r['shown'] == null),
@@ -196,8 +200,9 @@ class _FinanceScreenState extends State<FinanceScreen> {
         final income = data['income'] as double;
         final feed = data['feed'] as double;
         final lot = data['lot'] as double;
+        final other = data['other'] as double;
         final net = data['net'] as double;
-        final expenses = feed + lot;
+        final expenses = feed + lot + other;
         return RefreshIndicator(
           onRefresh: () async => _reload(),
           child: ListView(
