@@ -13,7 +13,20 @@ class FeedScreen extends StatefulWidget {
 }
 
 class _FeedScreenState extends State<FeedScreen> {
+  String _displayCurrency = 'USD';
+  double? _exchangeRate;
+
+  double _convert(double value, String from) {
+    if (_exchangeRate == null || from == _displayCurrency) return value;
+    if (from == 'USD' && _displayCurrency == 'CUP') return value * _exchangeRate!;
+    if (from == 'CUP' && _displayCurrency == 'USD') return value / _exchangeRate!;
+    return value;
+  }
+
   Future<List<Map<String, Object?>>> _loadItems() async {
+    final prefs = await SharedPreferences.getInstance();
+    _displayCurrency = prefs.getString('display_currency') == 'cup' ? 'CUP' : 'USD';
+    _exchangeRate = prefs.getDouble('eltoque_usd_cup');
     final db = await AppDatabase.instance.database;
     return db.query('feed_items', orderBy: 'name COLLATE NOCASE');
   }
@@ -25,6 +38,7 @@ class _FeedScreenState extends State<FeedScreen> {
     final key = GlobalKey<FormState>();
     final prefs = await SharedPreferences.getInstance();
     final currency = prefs.getString('display_currency') == 'cup' ? 'CUP' : 'USD';
+    final rate = prefs.getDouble('eltoque_usd_cup');
     if (!mounted) return;
     final saved = await showDialog<bool>(
       context: context,
@@ -49,7 +63,11 @@ class _FeedScreenState extends State<FeedScreen> {
         final rows = await txn.query('feed_items', where: 'id = ?', whereArgs: [item['id']], limit: 1);
         final current = rows.first;
         final oldSacks = double.tryParse(current['stock_sacks'] as String? ?? '0') ?? 0;
-        final oldAverage = double.tryParse(current['average_cost_per_sack'] as String? ?? '0') ?? 0;
+        var oldAverage = double.tryParse(current['average_cost_per_sack'] as String? ?? '0') ?? 0;
+        final oldCurrency = current['currency'] as String? ?? currency;
+        if (oldCurrency != currency && rate != null) {
+          oldAverage = oldCurrency == 'USD' ? oldAverage * rate : oldAverage / rate;
+        }
         final newSacks = oldSacks + sacks;
         final average = ((oldSacks * oldAverage) + cost) / newSacks;
         final now = DateTime.now().toIso8601String();
