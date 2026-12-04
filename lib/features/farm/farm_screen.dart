@@ -122,6 +122,7 @@ class _FarmScreenState extends State<FarmScreen> {
       return;
     }
     final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
     final currency = prefs.getString('display_currency') == 'cup' ? 'CUP' : 'USD';
     int lotId = lots.first['id'] as int;
     List<Map<String, Object?>> animals = await db.query('animals', where: "lot_id = ? AND status = 'active'", whereArgs: [lotId], orderBy: 'tag');
