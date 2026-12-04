@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:sqflite/sqflite.dart';
+
+import '../../core/database/app_database.dart';
 
 class DashboardScreen extends StatelessWidget {
   const DashboardScreen({super.key, required this.onNavigate});
@@ -6,6 +9,24 @@ class DashboardScreen extends StatelessWidget {
 
   static const Color forest = Color(0xFF173F35);
   static const Color gold = Color(0xFFD6A84F);
+
+
+  Future<Map<String, Object?>> _loadMetrics() async {
+    final db = await AppDatabase.instance.database;
+    final animals = Sqflite.firstIntValue(await db.rawQuery("SELECT COUNT(*) FROM animals WHERE status = 'active'")) ?? 0;
+    final lots = Sqflite.firstIntValue(await db.rawQuery("SELECT COUNT(*) FROM lots WHERE archived = 0")) ?? 0;
+    final stock = await db.rawQuery("SELECT stock_kg FROM feed_items");
+    final stockKg = stock.fold<double>(0, (sum, row) => sum + (double.tryParse(row['stock_kg'] as String) ?? 0));
+    final entries = await db.query('financial_transactions', columns: ['kind', 'amount_usd_snapshot']);
+    double income = 0;
+    double expenses = 0;
+    for (final entry in entries) {
+      final amount = double.tryParse(entry['amount_usd_snapshot'] as String? ?? '') ?? 0;
+      if (entry['kind'] == 'income') income += amount;
+      if (entry['kind'] == 'expense') expenses += amount;
+    }
+    return {'animals': animals, 'lots': lots, 'stock': stockKg, 'balance': income - expenses};
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -37,17 +58,29 @@ class DashboardScreen extends StatelessWidget {
               Text('En vivo · local', style: TextStyle(fontSize: 11, color: Color(0xFF728078))),
             ]),
             const SizedBox(height: 10),
-            const Row(children: [
-              Expanded(child: _MetricCard(title: 'Animales activos', value: '0', icon: Icons.pets_rounded, accent: Color(0xFF28734D))),
-              SizedBox(width: 10),
-              Expanded(child: _MetricCard(title: 'Lotes activos', value: '0', icon: Icons.grid_view_rounded, accent: Color(0xFFB18135))),
-            ]),
-            const SizedBox(height: 10),
-            const Row(children: [
-              Expanded(child: _MetricCard(title: 'Alimento en stock', value: '0 kg', icon: Icons.grass_rounded, accent: Color(0xFF477D9B))),
-              SizedBox(width: 10),
-              Expanded(child: _MetricCard(title: 'Balance', value: '0.00 USD', icon: Icons.account_balance_wallet_rounded, accent: Color(0xFF8A6AA8))),
-            ]),
+            FutureBuilder<Map<String, Object?>>(
+              future: _loadMetrics(),
+              builder: (context, snapshot) {
+                final metrics = snapshot.data ?? const <String, Object?>{};
+                final animals = metrics['animals'] ?? 0;
+                final lots = metrics['lots'] ?? 0;
+                final stock = metrics['stock'] as double? ?? 0;
+                final balance = metrics['balance'] as double? ?? 0;
+                return Column(children: [
+                  Row(children: [
+                    Expanded(child: _MetricCard(title: 'Animales activos', value: '$animals', icon: Icons.pets_rounded, accent: const Color(0xFF28734D))),
+                    const SizedBox(width: 10),
+                    Expanded(child: _MetricCard(title: 'Lotes activos', value: '$lots', icon: Icons.grid_view_rounded, accent: const Color(0xFFB18135))),
+                  ]),
+                  const SizedBox(height: 10),
+                  Row(children: [
+                    Expanded(child: _MetricCard(title: 'Alimento en stock', value: '\${stock.toStringAsFixed(2)} kg', icon: Icons.grass_rounded, accent: const Color(0xFF477D9B))),
+                    const SizedBox(width: 10),
+                    Expanded(child: _MetricCard(title: 'Balance', value: '\${balance.toStringAsFixed(2)} USD', icon: Icons.account_balance_wallet_rounded, accent: const Color(0xFF8A6AA8))),
+                  ]),
+                ]);
+              },
+            ),
             const SizedBox(height: 23),
             const Text('Accesos rápidos', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: forest)),
             const SizedBox(height: 10),
