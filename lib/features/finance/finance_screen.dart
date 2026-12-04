@@ -35,15 +35,10 @@ class _FinanceScreenState extends State<FinanceScreen> {
 
   Future<Map<String, Object?>> _loadReport() async {
     final prefs = await SharedPreferences.getInstance();
-    final requestedCurrency = prefs.getString('display_currency') == 'cup' ? 'CUP' : 'USD';
-    final currentRate = prefs.getDouble('eltoque_usd_cup');
-    // Never label unconverted USD values as CUP when no exchange rate is cached.
-    final currency = requestedCurrency == 'CUP' && (currentRate == null || currentRate <= 0) ? 'USD' : requestedCurrency;
+    final currency = prefs.getString('display_currency') == 'cup' ? 'CUP' : 'USD';
+    final currentRate = _number(prefs.getDouble('eltoque_usd_cup'));
     final db = await AppDatabase.instance.database;
 
-    // One source per real operation: financial_transactions for sales/lot expenses,
-    // feed_movements for actual feed consumption. Purchases remain in history but
-    // are not counted as an expense until the feed is consumed.
     final transactions = await db.query(
       'financial_transactions',
       where: 'reversed_by IS NULL',
@@ -57,59 +52,62 @@ class _FinanceScreenState extends State<FinanceScreen> {
       ORDER BY m.occurred_at DESC
     """);
 
-    double? usdValue(Object? snapshot, Object? amount, Object? sourceCurrency, Object? snapshotRate) {
-      final saved = _number(snapshot);
-      if (saved != null) return saved;
-      final value = _number(amount) ?? 0;
+    // Mantiene los importes en la moneda elegida. Si una operación está en
+    // otra moneda, solo la convierte cuando existe una tasa válida.
+    double? inDisplayCurrency(Object? amount, Object? sourceCurrency, Object? usdSnapshot, Object? rateSnapshot) {
+      final value = _number(amount);
+      if (value == null) return null;
       final from = (sourceCurrency?.toString() ?? 'USD').toUpperCase();
-      if (from == 'USD') return value;
-      final rate = _number(snapshotRate) ?? currentRate;
-      return rate == null || rate <= 0 ? null : value / rate;
+      if (from == currency) return value;
+      final savedUsd = _number(usdSnapshot);
+      final rate = _number(rateSnapshot) ?? currentRate;
+      if (currency == 'USD' && from == 'CUP') {
+        if (savedUsd != null) return savedUsd;
+        return rate == null || rate <= 0 ? null : value / rate;
+      }
+      if (currency == 'CUP' && from == 'USD') {
+        return rate == null || rate <= 0 ? null : value * rate;
+      }
+      return null;
     }
 
-    double display(double usd) => currency == 'CUP' && currentRate != null
-        ? usd * currentRate
-        : usd;
-
     final rows = <Map<String, Object?>>[];
-    double incomeUsd = 0;
-    double lotExpenseUsd = 0;
-    double feedConsumedUsd = 0;
+    double income = 0;
+    double lotExpense = 0;
+    double feedConsumed = 0;
 
     for (final tx in transactions) {
       final kind = tx['kind']?.toString() ?? '';
       final category = tx['category']?.toString() ?? '';
-      final usd = usdValue(tx['amount_usd_snapshot'], tx['amount'], tx['currency'], tx['usd_cup_rate_snapshot']);
-      final date = tx['occurred_at']?.toString() ?? '';
+      final shown = inDisplayCurrency(tx['amount'], tx['currency'], tx['amount_usd_snapshot'], tx['usd_cup_rate_snapshot']);
       final isIncome = kind == 'income';
-      if (isIncome && usd != null) incomeUsd += usd;
-      if (kind == 'expense' && category == 'lot_expense' && usd != null) lotExpenseUsd += usd;
+      final counted = isIncome || (kind == 'expense' && category == 'lot_expense');
+      if (isIncome && shown != null) income += shown;
+      if (kind == 'expense' && category == 'lot_expense' && shown != null) lotExpense += shown;
       rows.add({
-        'date': date,
+        'date': tx['occurred_at']?.toString() ?? '',
         'type': isIncome ? 'Venta de cerdos' : (category == 'lot_expense' ? 'Gasto del lote' : 'Otro gasto'),
         'detail': tx['description']?.toString() ?? 'Movimiento',
         'amount': _number(tx['amount']) ?? 0,
         'currency': tx['currency']?.toString() ?? 'USD',
-        'usd': usd,
-        'rate': _number(tx['usd_cup_rate_snapshot']),
-        'counted': isIncome || (kind == 'expense' && category == 'lot_expense'),
+        'shown': shown,
+        'counted': counted,
       });
     }
 
     for (final movement in movements) {
       final type = movement['movement_type']?.toString() ?? '';
       final amount = _number(movement['total_cost']) ?? 0;
-      final usd = usdValue(movement['amount_usd_snapshot'], amount, movement['currency'], movement['usd_cup_rate_snapshot']);
+      final shown = inDisplayCurrency(amount, movement['currency'], movement['amount_usd_snapshot'], movement['usd_cup_rate_snapshot']);
       final consumed = type == 'consumption';
-      if (consumed && usd != null) feedConsumedUsd += usd;
+      if (consumed && shown != null) feedConsumed += shown;
       rows.add({
         'date': movement['occurred_at']?.toString() ?? '',
         'type': consumed ? 'Consumo de alimento' : 'Compra de alimento',
         'detail': movement['feed_name']?.toString() ?? 'Alimento',
         'amount': amount,
         'currency': movement['currency']?.toString() ?? 'USD',
-        'usd': usd,
-        'rate': _number(movement['usd_cup_rate_snapshot']),
+        'shown': shown,
         'counted': consumed,
       });
     }
@@ -119,36 +117,36 @@ class _FinanceScreenState extends State<FinanceScreen> {
     final now = DateTime.now();
     for (var offset = 5; offset >= 0; offset--) {
       final month = DateTime(now.year, now.month - offset);
-      double income = 0;
-      double expense = 0;
+      double monthIncome = 0;
+      double monthExpense = 0;
       for (final row in rows) {
         final parsed = DateTime.tryParse(row['date'] as String);
         if (parsed == null || parsed.year != month.year || parsed.month != month.month || row['counted'] != true) continue;
-        final usd = row['usd'] as double?;
-        if (usd == null) continue;
+        final shown = row['shown'] as double?;
+        if (shown == null) continue;
         if (row['type'] == 'Venta de cerdos') {
-          income += usd;
+          monthIncome += shown;
         } else {
-          expense += usd;
+          monthExpense += shown;
         }
       }
       monthly.add({
         'label': const ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'][month.month - 1],
-        'income': display(income),
-        'expense': display(expense),
+        'income': monthIncome,
+        'expense': monthExpense,
       });
     }
 
     return {
       'currency': currency,
       'rate': currentRate,
-      'income': display(incomeUsd),
-      'feed': display(feedConsumedUsd),
-      'lot': display(lotExpenseUsd),
-      'net': display(incomeUsd - feedConsumedUsd - lotExpenseUsd),
+      'income': income,
+      'feed': feedConsumed,
+      'lot': lotExpense,
+      'net': income - feedConsumed - lotExpense,
       'rows': rows,
       'monthly': monthly,
-      'hasUnconverted': rows.any((r) => r['usd'] == null),
+      'hasUnconverted': rows.any((r) => r['shown'] == null),
     };
   }
 
