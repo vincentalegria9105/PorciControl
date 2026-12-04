@@ -6,9 +6,37 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/database/app_database.dart';
 
-class DashboardScreen extends StatelessWidget {
-  const DashboardScreen({super.key, required this.onNavigate});
+class DashboardScreen extends StatefulWidget {
+  const DashboardScreen({super.key, required this.onNavigate, required this.refreshToken});
   final ValueChanged<int> onNavigate;
+  final int refreshToken;
+
+  @override
+  State<DashboardScreen> createState() => _DashboardScreenState();
+}
+
+class _DashboardScreenState extends State<DashboardScreen> {
+  late Future<Map<String, Object?>> _metricsFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _metricsFuture = _loadMetrics();
+  }
+
+  @override
+  void didUpdateWidget(covariant DashboardScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.refreshToken != widget.refreshToken) {
+      _refreshMetrics();
+    }
+  }
+
+  void _refreshMetrics() {
+    setState(() {
+      _metricsFuture = _loadMetrics();
+    });
+  }
 
   static const Color forest = Color(0xFF173F35);
   static const Color gold = Color(0xFFD6A84F);
@@ -51,7 +79,7 @@ class DashboardScreen extends StatelessWidget {
           Text('Tu granja, bajo control', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w400, color: Color(0xFFDCE8E0))),
         ]),
         actions: [
-          IconButton(onPressed: () => onNavigate(4), tooltip: 'Ajustes', icon: const Icon(Icons.tune_rounded)),
+          IconButton(onPressed: () => widget.onNavigate(4), tooltip: 'Ajustes', icon: const Icon(Icons.tune_rounded)),
           const SizedBox(width: 8),
         ],
       ),
@@ -71,7 +99,7 @@ class DashboardScreen extends StatelessWidget {
             ]),
             const SizedBox(height: 10),
             FutureBuilder<Map<String, Object?>>(
-              future: _loadMetrics(),
+              future: _metricsFuture,
               builder: (context, snapshot) {
                 final metrics = snapshot.data ?? const <String, Object?>{};
                 final animals = metrics['animals'] ?? 0;
