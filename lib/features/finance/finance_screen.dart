@@ -25,6 +25,22 @@ class _FinanceScreenState extends State<FinanceScreen> {
       JOIN lots l ON l.id = d.lot_id
       ORDER BY d.delivered_at DESC
     ''');
+    final feedPurchases = await db.rawQuery('''
+      SELECT m.occurred_at AS date, f.name AS item, '—' AS lot,
+        m.quantity_sacks AS quantity, m.total_cost AS amount, m.currency AS currency,
+        m.amount_usd_snapshot AS usd
+      FROM feed_movements m JOIN feed_items f ON f.id = m.feed_item_id
+      WHERE m.movement_type IN ('purchase', 'opening_balance')
+      ORDER BY m.occurred_at DESC
+    ''');
+    final sales = await db.rawQuery('''
+      SELECT t.occurred_at AS date, t.description AS item, l.name AS lot,
+        '—' AS quantity, t.amount AS amount, t.currency AS currency,
+        t.amount_usd_snapshot AS usd
+      FROM financial_transactions t LEFT JOIN lots l ON l.id = t.lot_id
+      WHERE t.kind = 'income' AND t.category = 'pig_sale'
+      ORDER BY t.occurred_at DESC
+    ''');
     final lotExpenses = await db.rawQuery('''
       SELECT t.occurred_at AS date, t.description AS item, l.name AS lot,
         '—' AS quantity, t.amount AS amount, t.currency AS currency,
@@ -35,8 +51,10 @@ class _FinanceScreenState extends State<FinanceScreen> {
       ORDER BY t.occurred_at DESC
     ''');
     final rows = <Map<String, Object?>>[
-      ...food.map((r) => {...r, 'type': 'Alimento'}),
+      ...feedPurchases.map((r) => {...r, 'type': 'Compra de alimento'}),
+      ...food.map((r) => {...r, 'type': 'Consumo de alimento'}),
       ...lotExpenses.map((r) => {...r, 'type': 'Gasto del lote'}),
+      ...sales.map((r) => {...r, 'type': 'Venta de cerdos'}),
     ]..sort((a, b) => (b['date'] as String).compareTo(a['date'] as String));
     double sumUsd(List<Map<String, Object?>> source) => source.fold<double>(0, (s, r) {
       final usd = double.tryParse(r['usd'] as String? ?? '');
@@ -45,10 +63,11 @@ class _FinanceScreenState extends State<FinanceScreen> {
       final curr = r['currency'] as String? ?? 'USD';
       return s + (curr == 'USD' ? amount : rate == null ? 0 : amount / rate);
     });
-    final foodUsd = sumUsd(food);
+    final foodUsd = sumUsd([...food, ...feedPurchases]);
     final lotUsd = sumUsd(lotExpenses);
     double shown(double usd) => currency == 'CUP' && rate != null ? usd * rate : usd;
-    return {'rows': rows, 'currency': currency, 'rate': rate, 'food': shown(foodUsd), 'lots': shown(lotUsd)};
+    final salesUsd = sumUsd(sales);
+    return {'rows': rows, 'currency': currency, 'rate': rate, 'food': shown(foodUsd), 'lots': shown(lotUsd), 'sales': shown(salesUsd)};
   }
 
   Future<void> _addLotExpense() async {
@@ -121,7 +140,9 @@ class _FinanceScreenState extends State<FinanceScreen> {
   String _date(Object? value) {
     final parsed = DateTime.tryParse(value as String? ?? '');
     if (parsed == null) return '—';
-    return '${parsed.day.toString().padLeft(2, '0')}/${parsed.month.toString().padLeft(2, '0')}/${parsed.year}';
+    final date = '${parsed.day.toString().padLeft(2, '0')}/${parsed.month.toString().padLeft(2, '0')}/${parsed.year}';
+    final time = '${parsed.hour.toString().padLeft(2, '0')}:${parsed.minute.toString().padLeft(2, '0')}';
+    return '$date $time';
   }
 
   @override
@@ -143,6 +164,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
           final currency = report['currency'] as String? ?? 'USD';
           final food = report['food'] as double? ?? 0;
           final lot = report['lots'] as double? ?? 0;
+          final salesTotal = report['sales'] as double? ?? 0;
           final maxValue = (food > lot ? food : lot) > 0 ? (food > lot ? food : lot) : 1.0;
           return ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 100), children: [
             const Text('Resumen de gastos', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w900)),
@@ -151,6 +173,8 @@ class _FinanceScreenState extends State<FinanceScreen> {
               _ExpenseBar(label: 'Alimentos', amount: food, max: maxValue, currency: currency),
               const SizedBox(height: 18),
               _ExpenseBar(label: 'Gastos de lotes', amount: lot, max: maxValue, currency: currency),
+              const SizedBox(height: 18),
+              _ExpenseBar(label: 'Ventas de cerdos', amount: salesTotal, max: salesTotal > maxValue ? salesTotal : maxValue, currency: currency),
               const Divider(height: 26),
               Text('Total: ${(food + lot).toStringAsFixed(2)} $currency', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
             ]))),
@@ -177,7 +201,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
                 ])).toList(),
               ))),
             const SizedBox(height: 8),
-            Text('Los consumos de alimento se calculan con los sacos confirmados para cada lote. Los gastos conservan la tasa de cambio registrada al momento de anotarlos.', style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
+            Text('El historial registra compras y consumos de alimentos, gastos de lotes y ventas de cerdos con fecha y hora. Cada operación conserva la tasa de cambio del momento.', style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
           ]);
         },
       ),
