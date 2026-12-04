@@ -42,7 +42,29 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   Future<Map<String, Object?>> _loadMetrics() async {
     final db = await AppDatabase.instance.database;
-    final animals = Sqflite.firstIntValue(await db.rawQuery("SELECT COUNT(*) FROM animals WHERE status = 'active'")) ?? 0;
+    // El lote puede tener animales declarados aunque todavía no se hayan
+    // creado fichas individuales. Para no contarlos dos veces, tomamos el
+    // mayor entre el total declarado y las fichas existentes y restamos ventas.
+    final animalSummary = await db.rawQuery("""
+      SELECT
+        COALESCE(SUM(
+          MAX(l.declared_animal_count, COALESCE(a.total_animals, 0))
+          - COALESCE(s.sold_count, 0)
+        ), 0) AS active_count,
+        COALESCE(SUM(COALESCE(s.sold_count, 0)), 0) AS sold_count
+      FROM lots l
+      LEFT JOIN (
+        SELECT lot_id, COUNT(*) AS total_animals
+        FROM animals GROUP BY lot_id
+      ) a ON a.lot_id = l.id
+      LEFT JOIN (
+        SELECT lot_id, SUM(quantity) AS sold_count
+        FROM sales WHERE status = 'posted' GROUP BY lot_id
+      ) s ON s.lot_id = l.id
+      WHERE l.archived = 0
+    """);
+    final animals = (animalSummary.first['active_count'] as num?)?.toInt() ?? 0;
+    final sold = (animalSummary.first['sold_count'] as num?)?.toInt() ?? 0;
     final lots = Sqflite.firstIntValue(await db.rawQuery("SELECT COUNT(*) FROM lots WHERE archived = 0")) ?? 0;
     final stock = await db.rawQuery("SELECT stock_sacks FROM feed_items");
     final stockSacks = stock.fold<double>(0, (sum, row) {
@@ -92,7 +114,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       lotCost += convert(row['amount'], row['currency'], row['amount_usd_snapshot'], row['usd_cup_rate_snapshot']) ?? 0;
     }
     return {
-      'animals': animals, 'lots': lots, 'stock': stockSacks,
+      'animals': animals, 'sold': sold, 'lots': lots, 'stock': stockSacks,
       'balance': income - expenses - feedCost,
       'feed_cost': feedCost, 'lot_cost': lotCost,
       'currency': currency, 'rate': currentRate,
@@ -110,7 +132,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           Text('Tu granja, bajo control', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w400, color: Color(0xFFDCE8E0))),
         ]),
         actions: [
-          IconButton(onPressed: () => widget.onNavigate(4), tooltip: 'Ajustes', icon: const Icon(Icons.tune_rounded)),
+          IconButton(onPressed: () => widget.onNavigate(5), tooltip: 'Ajustes', icon: const Icon(Icons.tune_rounded)),
           const SizedBox(width: 8),
         ],
       ),
@@ -134,6 +156,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               builder: (context, snapshot) {
                 final metrics = snapshot.data ?? const <String, Object?>{};
                 final animals = metrics['animals'] ?? 0;
+                final sold = metrics['sold'] ?? 0;
                 final lots = metrics['lots'] ?? 0;
                 final stock = metrics['stock'] as double? ?? 0;
                 final balance = metrics['balance'] as double? ?? 0;
@@ -144,7 +167,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 final shownCurrency = currency;
                 return Column(children: [
                   Row(children: [
-                    Expanded(child: _MetricCard(title: 'Animales activos', value: '$animals', icon: Icons.pets_rounded, accent: const Color(0xFF28734D))),
+                    Expanded(child: _MetricCard(title: '$sold vendidos en total', value: '$animals activos', icon: Icons.pets_rounded, accent: const Color(0xFF28734D))),
                     const SizedBox(width: 10),
                     Expanded(child: _MetricCard(title: 'Lotes activos', value: '$lots', icon: Icons.grid_view_rounded, accent: const Color(0xFFB18135))),
                   ]),
@@ -171,6 +194,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             _QuickAction(icon: Icons.pets_rounded, title: 'Lotes y animales', subtitle: 'Crea lotes y controla tus cerdos', onTap: () => widget.onNavigate(1)),
             _QuickAction(icon: Icons.grass_rounded, title: 'Alimentación e inventario', subtitle: 'Existencias, compras y consumo real', onTap: () => widget.onNavigate(2)),
             _QuickAction(icon: Icons.account_balance_wallet_rounded, title: 'Finanzas', subtitle: 'Registra ingresos y gastos', onTap: () => widget.onNavigate(3)),
+            _QuickAction(icon: Icons.auto_awesome_rounded, title: 'Asistente IA', subtitle: 'Recomendaciones de alimentación y costos', onTap: () => widget.onNavigate(4)),
             const SizedBox(height: 12),
             Container(
               padding: const EdgeInsets.all(15),
