@@ -33,6 +33,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       final rate = await ElToqueRateService().fetchUsdCup(token);
       await prefs.setDouble('eltoque_usd_cup', rate.cupPerUsd);
       await prefs.setString('eltoque_rate_date', rate.fetchedAt.toIso8601String());
+      if (mounted) setState(() {});
     } catch (_) {
       // Keep the last cached/manual rate when offline or the API is unavailable.
     }
