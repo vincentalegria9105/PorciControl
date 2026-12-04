@@ -13,3 +13,5 @@ Flutter y Dart.
 ## Estado
 
 Proyecto en preparación. La configuración inicial y los módulos se incorporarán progresivamente.
+
+El icono de Android utiliza un PNG RGB de 256 × 256 píxeles.
