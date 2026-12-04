@@ -47,21 +47,9 @@ class _AiScreenState extends State<AiScreen> {
     final start = DateTime(now.year, now.month, now.day).subtract(const Duration(days: 7));
     final previousStart = start.subtract(const Duration(days: 7));
 
-    final animalRows = await db.rawQuery("""
-      SELECT COALESCE(SUM(
-        MAX(l.declared_animal_count, COALESCE(a.total_animals, 0))
-        - COALESCE(s.sold_count, 0)
-      ), 0) AS active_count
-      FROM lots l
-      LEFT JOIN (SELECT lot_id, COUNT(*) AS total_animals FROM animals GROUP BY lot_id) a ON a.lot_id = l.id
-      LEFT JOIN (SELECT lot_id, SUM(quantity) AS sold_count FROM sales WHERE status = 'posted' GROUP BY lot_id) s ON s.lot_id = l.id
-      WHERE l.archived = 0
-    """);
-    final active = (animalRows.first['active_count'] as num?)?.toInt() ?? 0;
-
     final movements = await db.query(
       'feed_movements',
-      where: "movement_type = 'consumption' AND occurred_at >= ?",
+      where: "movement_type IN ('consumption', 'purchase') AND occurred_at >= ?",
       whereArgs: [previousStart.toIso8601String()],
       orderBy: 'occurred_at DESC',
     );
@@ -71,27 +59,25 @@ class _AiScreenState extends State<AiScreen> {
     for (final row in movements) {
       final date = DateTime.tryParse(row['occurred_at']?.toString() ?? '');
       if (date == null) continue;
+      final type = row['movement_type']?.toString() ?? '';
+      final cost = double.tryParse(row['total_cost']?.toString() ?? '')?.abs() ?? 0;
+      if (type == 'purchase') {
+        if (!date.isBefore(start)) { recentCost += cost; } else { previousCost += cost; }
+        continue;
+      }
       final kg = double.tryParse(row['quantity_kg']?.toString() ?? '')?.abs() ?? 0;
       final sacks = double.tryParse(row['quantity_sacks']?.toString() ?? '')?.abs() ?? 0;
-      final cost = double.tryParse(row['total_cost']?.toString() ?? '') ?? 0;
-      if (!date.isBefore(start)) {
-        recentKg += kg; recentSacks += sacks; recentCost += cost;
-      } else {
-        previousKg += kg; previousSacks += sacks; previousCost += cost;
-      }
+      if (!date.isBefore(start)) { recentKg += kg; recentSacks += sacks; }
+      else { previousKg += kg; previousSacks += sacks; }
     }
 
-    final feedItems = await db.query('feed_items');
-    final stockSacks = feedItems.fold<double>(0, (sum, row) =>
-      sum + (double.tryParse(row['stock_sacks']?.toString() ?? '') ?? 0));
-    final hasFeedData = movements.isNotEmpty || feedItems.isNotEmpty;
+    final hasFeedData = movements.isNotEmpty;
     final compareKg = recentKg > 0 || previousKg > 0;
     final recentQuantity = compareKg ? recentKg : recentSacks;
     final previousQuantity = compareKg ? previousKg : previousSacks;
     final change = previousQuantity > 0 ? ((recentQuantity - previousQuantity) / previousQuantity) * 100 : null;
 
     return {
-      'active': active,
       'recent_kg': recentKg,
       'previous_kg': previousKg,
       'recent_sacks': recentSacks,
@@ -100,7 +86,6 @@ class _AiScreenState extends State<AiScreen> {
       'recent_cost': recentCost,
       'previous_cost': previousCost,
       'change': change,
-      'stock_sacks': stockSacks,
       'has_data': hasFeedData,
       'period_start': start,
       'period_end': now,
@@ -132,13 +117,10 @@ class _AiScreenState extends State<AiScreen> {
           ));
         }
         final data = snapshot.data!;
-        final active = data['active'] as int;
         final change = data['change'] as double?;
         final recentKg = data['recent_kg'] as double;
         final previousKg = data['previous_kg'] as double;
         final recentSacks = data['recent_sacks'] as double;
-        final recentCost = data['recent_cost'] as double;
-        final previousCost = data['previous_cost'] as double;
         final hasData = data['has_data'] as bool;
         final recommendations = <_Recommendation>[];
 
@@ -200,18 +182,6 @@ class _AiScreenState extends State<AiScreen> {
               ]),
             ),
             const SizedBox(height: 16),
-            Row(children: [
-              Expanded(child: _StatCard(label: 'Cerdos activos', value: '$active', icon: Icons.pets_rounded)),
-              const SizedBox(width: 10),
-              Expanded(child: _StatCard(label: 'Stock de sacos', value: (data['stock_sacks'] as double).toStringAsFixed(2), icon: Icons.inventory_2_outlined)),
-            ]),
-            const SizedBox(height: 10),
-            Row(children: [
-              Expanded(child: _StatCard(label: 'Consumo 7 días', value: data['quantity_unit'] == 'kg' ? '${recentKg.toStringAsFixed(1)} kg' : '${recentSacks.toStringAsFixed(2)} sacos', icon: Icons.grass_rounded)),
-              const SizedBox(width: 10),
-              Expanded(child: _StatCard(label: 'Costo (moneda original)', value: recentCost.toStringAsFixed(2), icon: Icons.payments_outlined)),
-            ]),
-            const SizedBox(height: 22),
             const Text('Recomendaciones para tu granja', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
             const SizedBox(height: 10),
             ...recommendations.map((item) => _RecommendationCard(item: item)),
@@ -263,23 +233,6 @@ class _RecommendationCard extends StatelessWidget {
         ])),
       ]),
     ),
-  );
-}
-
-class _StatCard extends StatelessWidget {
-  const _StatCard({required this.label, required this.value, required this.icon});
-  final String label, value;
-  final IconData icon;
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(14),
-    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), border: Border.all(color: const Color(0xFFE8E9E3))),
-    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Icon(icon, color: _forest),
-      const SizedBox(height: 10),
-      Text(value, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: _forest)),
-      Text(label, style: const TextStyle(fontSize: 11, color: Color(0xFF728078))),
-    ]),
   );
 }
 
