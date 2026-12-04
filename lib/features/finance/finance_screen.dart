@@ -242,7 +242,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
               Row(children: [
                 Expanded(child: _SummaryTile(title: 'Compras de alimentos', value: feed, currency: currency, icon: Icons.grass_rounded, color: const Color(0xFF4D9BCB))),
                 const SizedBox(width: 10),
-                Expanded(child: _SummaryTile(title: 'Otros gastos', value: lot + other, currency: currency, icon: Icons.receipt_long_rounded, color: _gold)),
+                Expanded(child: _SummaryTile(title: 'Gastos totales', value: expenses, currency: currency, icon: Icons.receipt_long_rounded, color: _gold)),
               ]),
               const SizedBox(height: 18),
               const Text('Rendimiento · últimos 6 meses', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
@@ -391,7 +391,7 @@ class _FinanceChartPainter extends CustomPainter {
       final oh = chartHeight * other[i] / maxValue;
       canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(x - barWidth - 4, top + chartHeight - ih, barWidth, ih), const Radius.circular(4)), incomePaint);
       canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(x - barWidth / 2, top + chartHeight - fh, barWidth, fh), const Radius.circular(4)), feedPaint);
-      canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromRectAndRadius(Rect.fromLTWH(x + 4, top + chartHeight - oh, barWidth, oh), const Radius.circular(4)).outerRect, const Radius.circular(4)), otherPaint);
+      canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(x + barWidth + 2, top + chartHeight - oh, barWidth, oh), const Radius.circular(4)), otherPaint);
       textPainter.text = TextSpan(text: months[i]['label'] as String, style: const TextStyle(color: Colors.white70, fontSize: 10));
       textPainter.layout();
       textPainter.paint(canvas, Offset(x - textPainter.width / 2, size.height - 17));
