@@ -1,5 +1,3 @@
-// ignore_for_file: deprecated_member_use
-
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -7,176 +5,187 @@ import '../../core/database/app_database.dart';
 
 class FinanceScreen extends StatefulWidget {
   const FinanceScreen({super.key});
-
   @override
   State<FinanceScreen> createState() => _FinanceScreenState();
 }
 
 class _FinanceScreenState extends State<FinanceScreen> {
-  String _currency = 'USD';
-
-  Future<List<Map<String, Object?>>> _loadEntries() async {
+  Future<Map<String, Object?>> _loadReport() async {
     final prefs = await SharedPreferences.getInstance();
-    _currency = prefs.getString('display_currency') == 'cup' ? 'CUP' : 'USD';
+    final currency = prefs.getString('display_currency') == 'cup' ? 'CUP' : 'USD';
+    final rate = prefs.getDouble('eltoque_usd_cup');
     final db = await AppDatabase.instance.database;
-    return db.query('financial_transactions', orderBy: 'occurred_at DESC', limit: 100);
+    final food = await db.rawQuery('''
+      SELECT d.delivered_at AS date, f.name AS item, l.name AS lot,
+        d.quantity_sacks AS quantity, m.total_cost AS amount, m.currency AS currency,
+        m.amount_usd_snapshot AS usd
+      FROM feeding_deliveries d
+      JOIN feed_movements m ON m.id = d.inventory_movement_id
+      JOIN feed_items f ON f.id = d.feed_item_id
+      JOIN lots l ON l.id = d.lot_id
+      ORDER BY d.delivered_at DESC
+    ''');
+    final lotExpenses = await db.rawQuery('''
+      SELECT t.occurred_at AS date, t.description AS item, l.name AS lot,
+        '—' AS quantity, t.amount AS amount, t.currency AS currency,
+        t.amount_usd_snapshot AS usd
+      FROM financial_transactions t
+      LEFT JOIN lots l ON l.id = t.lot_id
+      WHERE t.kind = 'expense' AND t.category = 'lot_expense'
+      ORDER BY t.occurred_at DESC
+    ''');
+    final rows = <Map<String, Object?>>[
+      ...food.map((r) => {...r, 'type': 'Alimento'}),
+      ...lotExpenses.map((r) => {...r, 'type': 'Gasto del lote'}),
+    ]..sort((a, b) => (b['date'] as String).compareTo(a['date'] as String));
+    double sumUsd(List<Map<String, Object?>> source) => source.fold<double>(0, (s, r) {
+      final usd = double.tryParse(r['usd'] as String? ?? '');
+      if (usd != null) return s + usd;
+      final amount = double.tryParse(r['amount'] as String? ?? '') ?? 0;
+      final curr = r['currency'] as String? ?? 'USD';
+      return s + (curr == 'USD' ? amount : rate == null ? 0 : amount / rate);
+    });
+    final foodUsd = sumUsd(food);
+    final lotUsd = sumUsd(lotExpenses);
+    double shown(double usd) => currency == 'CUP' && rate != null ? usd * rate : usd;
+    return {'rows': rows, 'currency': currency, 'rate': rate, 'food': shown(foodUsd), 'lots': shown(lotUsd)};
   }
 
-  Future<void> _addEntry() async {
-    String kind = 'expense';
-    String currency = _currency;
-    final amount = TextEditingController();
+  Future<void> _addLotExpense() async {
+    final db = await AppDatabase.instance.database;
+    final lots = await db.query('lots', where: 'archived = 0', orderBy: 'name');
+    if (!mounted) return;
+    if (lots.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Primero crea un lote en Granja.')));
+      return;
+    }
     final description = TextEditingController();
+    final amount = TextEditingController();
+    final prefs = await SharedPreferences.getInstance();
+    final currency = prefs.getString('display_currency') == 'cup' ? 'CUP' : 'USD';
+    int lotId = lots.first['id'] as int;
     final key = GlobalKey<FormState>();
-    final saved = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(builder: (ctx, setDialog) => AlertDialog(
-        title: const Text('Registrar movimiento'),
-        content: Form(
-          key: key,
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            SegmentedButton<String>(
-              segments: const [
-                ButtonSegment(value: 'expense', label: Text('Gasto')),
-                ButtonSegment(value: 'income', label: Text('Ingreso')),
-              ],
-              selected: {kind},
-              onSelectionChanged: (v) => setDialog(() => kind = v.first),
-            ),
-            const SizedBox(height: 12),
-            TextFormField(controller: description, decoration: const InputDecoration(labelText: 'Descripción'), validator: (v) => v == null || v.trim().isEmpty ? 'Campo obligatorio' : null),
-            const SizedBox(height: 10),
-            TextFormField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Importe'), validator: (v) {
-              final n = double.tryParse((v ?? '').replaceAll(',', '.'));
-              return n == null || n <= 0 ? 'Introduce un importe mayor que cero' : null;
-            }),
-            const SizedBox(height: 10),
-            DropdownButtonFormField<String>(
-              initialValue: currency,
-              decoration: const InputDecoration(labelText: 'Moneda'),
-              items: const [DropdownMenuItem(value: 'USD', child: Text('USD')), DropdownMenuItem(value: 'CUP', child: Text('CUP'))],
-              onChanged: (v) => setDialog(() => currency = v ?? 'USD'),
-            ),
-          ]),
-        ),
+    final saved = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setDialog) => AlertDialog(
+        title: const Text('Registrar gasto del lote'),
+        content: Form(key: key, child: Column(mainAxisSize: MainAxisSize.min, children: [
+          DropdownButtonFormField<int>(
+            value: lotId,
+            decoration: const InputDecoration(labelText: 'Lote'),
+            items: lots.map((l) => DropdownMenuItem(value: l['id'] as int, child: Text(l['name'] as String))).toList(),
+            onChanged: (v) => setDialog(() => lotId = v ?? lotId),
+          ),
+          const SizedBox(height: 10),
+          TextFormField(controller: description, decoration: const InputDecoration(labelText: 'Concepto del gasto'), validator: (v) => v == null || v.trim().isEmpty ? 'Escribe el concepto' : null),
+          const SizedBox(height: 10),
+          TextFormField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: 'Importe ($currency)'), validator: (v) {
+            final n = double.tryParse((v ?? '').replaceAll(',', '.'));
+            return n == null || n <= 0 ? 'Introduce un importe válido' : null;
+          }),
+        ])),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
           FilledButton(onPressed: () { if (key.currentState!.validate()) Navigator.pop(ctx, true); }, child: const Text('Guardar')),
         ],
-      )),
-    );
+      ),
+    ));
     if (saved == true) {
-      final prefs = await SharedPreferences.getInstance();
-      final rate = prefs.getDouble('eltoque_usd_cup');
       final value = double.parse(amount.text.replaceAll(',', '.'));
+      final rate = prefs.getDouble('eltoque_usd_cup');
       final now = DateTime.now().toIso8601String();
-      final db = await AppDatabase.instance.database;
-      await db.transaction((txn) async {
-        final id = await txn.insert('financial_transactions', {
-          'kind': kind,
-          'category': kind == 'expense' ? 'general_expense' : 'other_income',
-          'description': description.text.trim(),
-          'amount': value.toStringAsFixed(2),
-          'currency': currency,
-          'usd_cup_rate_snapshot': rate?.toStringAsFixed(4),
-          'amount_usd_snapshot': currency == 'USD' ? value.toStringAsFixed(2) : rate == null ? null : (value / rate).toStringAsFixed(2),
-          'occurred_at': now,
-          'created_at': now,
-        });
-        await txn.insert('audit_log', {
-          'entity_type': 'financial_transaction',
-          'entity_id': id.toString(),
-          'action': 'created',
-          'after_json': '{"kind":"$kind","amount":"${value.toStringAsFixed(2)}","currency":"$currency"}',
-          'occurred_at': now,
-        });
+      await db.insert('financial_transactions', {
+        'kind': 'expense', 'category': 'lot_expense',
+        'description': description.text.trim(), 'amount': value.toStringAsFixed(2),
+        'currency': currency, 'usd_cup_rate_snapshot': rate?.toStringAsFixed(4),
+        'amount_usd_snapshot': currency == 'USD' ? value.toStringAsFixed(2) : rate == null ? null : (value / rate).toStringAsFixed(2),
+        'lot_id': lotId, 'occurred_at': now, 'created_at': now,
       });
       if (mounted) setState(() {});
     }
-    amount.dispose();
     description.dispose();
+    amount.dispose();
+  }
+
+  String _date(Object? value) {
+    final parsed = DateTime.tryParse(value as String? ?? '');
+    if (parsed == null) return '—';
+    return '${parsed.day.toString().padLeft(2, '0')}/${parsed.month.toString().padLeft(2, '0')}/${parsed.year}';
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Finanzas')),
-      floatingActionButton: FloatingActionButton.extended(onPressed: _addEntry, icon: const Icon(Icons.add_rounded), label: const Text('Nuevo movimiento')),
-      body: FutureBuilder<List<Map<String, Object?>>>(
-        future: _loadEntries(),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _addLotExpense,
+        icon: const Icon(Icons.add_rounded),
+        label: const Text('Gasto del lote'),
+      ),
+      body: FutureBuilder<Map<String, Object?>>(
+        future: _loadReport(),
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) return const Center(child: CircularProgressIndicator());
-          final rows = snapshot.data ?? [];
-          double income = 0;
-          double expenses = 0;
-          for (final row in rows) {
-            final amount = double.tryParse(row['amount_usd_snapshot'] as String? ?? '') ?? 0;
-            if (row['kind'] == 'income') income += amount;
-            if (row['kind'] == 'expense') expenses += amount;
-          }
-          return ListView(
-            padding: const EdgeInsets.fromLTRB(18, 18, 18, 100),
-            children: [
-              Container(
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(borderRadius: BorderRadius.circular(22), color: const Color(0xFF173F35)),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  const Text('Balance registrado · equivalente USD', style: TextStyle(color: Color(0xFFDCE8E0))),
-                  const SizedBox(height: 8),
-                  Text('${(income - expenses).toStringAsFixed(2)} USD', style: const TextStyle(color: Colors.white, fontSize: 29, fontWeight: FontWeight.w800)),
-                  const SizedBox(height: 12),
-                  Row(children: [
-                    Expanded(child: _FinanceMetric(label: 'Ingresos', value: '${income.toStringAsFixed(2)} USD', positive: true)),
-                    Expanded(child: _FinanceMetric(label: 'Gastos', value: '${expenses.toStringAsFixed(2)} USD', positive: false)),
-                  ]),
-                ]),
-              ),
-              const SizedBox(height: 22),
-              const Text('Movimientos recientes', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
-              const SizedBox(height: 10),
-              if (rows.isEmpty)
-                const Card(child: Padding(
-                  padding: EdgeInsets.all(24),
-                  child: Column(children: [
-                    Icon(Icons.account_balance_wallet_outlined, size: 42, color: Color(0xFFB5C2B9)),
-                    SizedBox(height: 10),
-                    Text('Aún no hay movimientos', style: TextStyle(fontWeight: FontWeight.w800)),
-                    SizedBox(height: 5),
-                    Text('Registra ingresos y gastos para comenzar a construir tu historial.', textAlign: TextAlign.center, style: TextStyle(color: Color(0xFF68736D))),
-                  ]),
-                ))
-              else
-                ...rows.map((row) {
-                  final isIncome = row['kind'] == 'income';
-                  return Card(
-                    margin: const EdgeInsets.only(bottom: 8),
-                    child: ListTile(
-                      leading: CircleAvatar(backgroundColor: isIncome ? const Color(0xFFE7EFE9) : const Color(0xFFFFEFEA), child: Icon(isIncome ? Icons.south_west_rounded : Icons.north_east_rounded, color: isIncome ? const Color(0xFF28734D) : const Color(0xFFAD4D3B))),
-                      title: Text(row['description'] as String, style: const TextStyle(fontWeight: FontWeight.w700)),
-                      subtitle: Text('${row['category']} · ${row['currency']}'),
-                      trailing: Text('${isIncome ? '+' : '-'}${row['amount']} ${row['currency']}', style: TextStyle(fontWeight: FontWeight.w800, color: isIncome ? const Color(0xFF28734D) : const Color(0xFFAD4D3B))),
-                    ),
-                  );
-                }),
-              const SizedBox(height: 8),
-              Text('Las equivalencias se calculan con la tasa guardada en el momento del registro. Las operaciones sin tasa disponible no se incluyen en el balance equivalente.', style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
-            ],
-          );
+          if (snapshot.hasError) return Center(child: Text('No se pudo cargar el informe: ${snapshot.error}'));
+          final report = snapshot.data ?? {};
+          final rows = (report['rows'] as List<Map<String, Object?>>?) ?? [];
+          final currency = report['currency'] as String? ?? 'USD';
+          final food = report['food'] as double? ?? 0;
+          final lot = report['lots'] as double? ?? 0;
+          final maxValue = (food > lot ? food : lot) > 0 ? (food > lot ? food : lot) : 1.0;
+          return ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 100), children: [
+            const Text('Resumen de gastos', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w900)),
+            const SizedBox(height: 12),
+            Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              _ExpenseBar(label: 'Alimentos', amount: food, max: maxValue, currency: currency),
+              const SizedBox(height: 18),
+              _ExpenseBar(label: 'Gastos de lotes', amount: lot, max: maxValue, currency: currency),
+              const Divider(height: 26),
+              Text('Total: ${(food + lot).toStringAsFixed(2)} $currency', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
+            ]))),
+            const SizedBox(height: 20),
+            const Text('Tabla de gastos', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 8),
+            if (rows.isEmpty)
+              const Card(child: Padding(padding: EdgeInsets.all(24), child: Text('Todavía no hay gastos de alimentos ni de lotes.', textAlign: TextAlign.center)))
+            else
+              Card(child: SingleChildScrollView(scrollDirection: Axis.horizontal, child: DataTable(
+                columns: const [
+                  DataColumn(label: Text('Fecha')),
+                  DataColumn(label: Text('Tipo')),
+                  DataColumn(label: Text('Detalle')),
+                  DataColumn(label: Text('Lote')),
+                  DataColumn(label: Text('Importe')),
+                ],
+                rows: rows.map((r) => DataRow(cells: [
+                  DataCell(Text(_date(r['date']))),
+                  DataCell(Text(r['type'] as String)),
+                  DataCell(Text(r['item'] as String? ?? '—')),
+                  DataCell(Text(r['lot'] as String? ?? '—')),
+                  DataCell(Text('${r['amount']} ${r['currency']}')),
+                ])).toList(),
+              ))),
+            const SizedBox(height: 8),
+            Text('Los consumos de alimento se calculan con los sacos confirmados para cada lote. Los gastos conservan la tasa de cambio registrada al momento de anotarlos.', style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
+          ]);
         },
       ),
     );
   }
 }
 
-class _FinanceMetric extends StatelessWidget {
-  const _FinanceMetric({required this.label, required this.value, required this.positive});
+class _ExpenseBar extends StatelessWidget {
+  const _ExpenseBar({required this.label, required this.amount, required this.max, required this.currency});
   final String label;
-  final String value;
-  final bool positive;
+  final double amount;
+  final double max;
+  final String currency;
   @override
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-    Text(label, style: const TextStyle(color: Color(0xFFDCE8E0), fontSize: 12)),
-    const SizedBox(height: 3),
-    Text(value, style: TextStyle(color: positive ? const Color(0xFFB7E3C5) : const Color(0xFFFFD0C6), fontWeight: FontWeight.w800)),
+    Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+      Text(label, style: const TextStyle(fontWeight: FontWeight.w700)),
+      Text('${amount.toStringAsFixed(2)} $currency', style: const TextStyle(fontWeight: FontWeight.w800)),
+    ]),
+    const SizedBox(height: 7),
+    ClipRRect(borderRadius: BorderRadius.circular(20), child: LinearProgressIndicator(value: (amount / max).clamp(0.0, 1.0), minHeight: 12)),
   ]);
 }
