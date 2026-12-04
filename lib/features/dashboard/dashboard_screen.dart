@@ -76,9 +76,9 @@ class DashboardScreen extends StatelessWidget {
                   ]),
                   const SizedBox(height: 10),
                   Row(children: [
-                    Expanded(child: _MetricCard(title: 'Alimento en stock', value: '\${stock.toStringAsFixed(2)} kg', icon: Icons.grass_rounded, accent: const Color(0xFF477D9B))),
+                    Expanded(child: _MetricCard(title: 'Alimento en stock', value: '${stock.toStringAsFixed(2)} kg', icon: Icons.grass_rounded, accent: const Color(0xFF477D9B))),
                     const SizedBox(width: 10),
-                    Expanded(child: _MetricCard(title: 'Balance', value: '\${balance.toStringAsFixed(2)} USD', icon: Icons.account_balance_wallet_rounded, accent: const Color(0xFF8A6AA8))),
+                    Expanded(child: _MetricCard(title: 'Balance', value: '${balance.toStringAsFixed(2)} USD', icon: Icons.account_balance_wallet_rounded, accent: const Color(0xFF8A6AA8))),
                   ]),
                 ]);
               },
