@@ -13,7 +13,23 @@ class FarmScreen extends StatefulWidget {
 }
 
 class _FarmScreenState extends State<FarmScreen> {
+  String _displayCurrency = 'USD';
+  double? _exchangeRate;
+
+  String _lotPrice(Map<String, Object?> lot) {
+    final value = double.tryParse(lot['purchase_price'] as String? ?? '0') ?? 0;
+    final from = lot['purchase_currency'] as String? ?? 'USD';
+    var shown = value;
+    if (_exchangeRate != null && from != _displayCurrency) {
+      shown = from == 'USD' ? value * _exchangeRate! : value / _exchangeRate!;
+    }
+    return '${shown.toStringAsFixed(2)} $_displayCurrency';
+  }
+
   Future<List<Map<String, Object?>>> _loadLots() async {
+    final prefs = await SharedPreferences.getInstance();
+    _displayCurrency = prefs.getString('display_currency') == 'cup' ? 'CUP' : 'USD';
+    _exchangeRate = prefs.getDouble('eltoque_usd_cup');
     final db = await AppDatabase.instance.database;
     return db.rawQuery('''
       SELECT l.*, COUNT(CASE WHEN a.status = 'active' THEN 1 END) AS animal_count
@@ -228,7 +244,7 @@ class _FarmScreenState extends State<FarmScreen> {
                         child: Icon(Icons.pets_rounded),
                       ),
                       title: Text(lot['name'] as String, style: const TextStyle(fontWeight: FontWeight.w800)),
-                      subtitle: Text('${lot['animal_count']} registrados de ${lot['declared_animal_count']} cerdos · ${lot['purchase_price']} ${lot['purchase_currency']}'),
+                      subtitle: Text('${lot['animal_count']} registrados de ${lot['declared_animal_count']} cerdos · ${_lotPrice(lot)}'),
                       trailing: const Icon(Icons.chevron_right_rounded),
                       onTap: () => _addAnimal(lot['id'] as int, lot['name'] as String),
                     ),
