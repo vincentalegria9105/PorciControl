@@ -116,6 +116,7 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
     _tokenController.clear();
     if (mounted) {
       setState(() => _message = 'Token guardado de forma segura en este dispositivo.');
+      _refreshRate();
     }
   }
 
