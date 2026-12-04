@@ -50,24 +50,53 @@ class _DashboardScreenState extends State<DashboardScreen> {
       final value = raw is num ? raw.toDouble() : double.tryParse(raw?.toString() ?? '') ?? 0;
       return sum + value;
     });
-    final entries = await db.query('financial_transactions', columns: ['kind', 'amount_usd_snapshot']);
+    final prefs = await SharedPreferences.getInstance();
+    final currency = prefs.getString('display_currency') == 'cup' ? 'CUP' : 'USD';
+    final currentRate = prefs.getDouble('eltoque_usd_cup');
+
+    double? convert(Object? amount, Object? source, Object? snapshot, Object? savedRate) {
+      final value = double.tryParse(amount?.toString() ?? '');
+      if (value == null) return null;
+      final from = (source?.toString() ?? 'USD').toUpperCase();
+      if (from == currency) return value;
+      final usd = double.tryParse(snapshot?.toString() ?? '');
+      final rate = double.tryParse(savedRate?.toString() ?? '') ?? currentRate;
+      if (currency == 'USD' && from == 'CUP') {
+        if (usd != null) return usd;
+        return rate == null || rate <= 0 ? null : value / rate;
+      }
+      if (currency == 'CUP' && from == 'USD') {
+        return rate == null || rate <= 0 ? null : value * rate;
+      }
+      return null;
+    }
+
+    final entries = await db.query('financial_transactions', where: 'reversed_by IS NULL');
     double income = 0;
     double expenses = 0;
     for (final entry in entries) {
-      final amount = double.tryParse(entry['amount_usd_snapshot'] as String? ?? '') ?? 0;
+      final amount = convert(entry['amount'], entry['currency'], entry['amount_usd_snapshot'], entry['usd_cup_rate_snapshot']);
+      if (amount == null) continue;
       if (entry['kind'] == 'income') income += amount;
       if (entry['kind'] == 'expense') expenses += amount;
     }
-    final feedRows = await db.rawQuery("SELECT amount_usd_snapshot FROM feed_movements WHERE movement_type = 'consumption'");
-    final lotRows = await db.rawQuery("SELECT amount_usd_snapshot FROM financial_transactions WHERE category = 'lot_expense' AND kind = 'expense'");
-    final feedCost = feedRows.fold<double>(0, (s, r) => s + (double.tryParse(r['amount_usd_snapshot'] as String? ?? '') ?? 0));
-    final lotCost = lotRows.fold<double>(0, (s, r) => s + (double.tryParse(r['amount_usd_snapshot'] as String? ?? '') ?? 0));
-    final prefs = await SharedPreferences.getInstance();
-    final currency = prefs.getString('display_currency') == 'cup' ? 'CUP' : 'USD';
-    final rate = prefs.getDouble('eltoque_usd_cup');
-    double display(double value) => currency == 'CUP' && rate != null ? value * rate : value;
-    return {'animals': animals, 'lots': lots, 'stock': stockSacks, 'balance': income - expenses,
-      'feed_cost': display(feedCost), 'lot_cost': display(lotCost), 'currency': currency, 'rate': rate};
+    final feedRows = await db.rawQuery("SELECT total_cost, currency, amount_usd_snapshot, usd_cup_rate_snapshot FROM feed_movements WHERE movement_type = 'consumption'");
+    double feedCost = 0;
+    for (final row in feedRows) {
+      feedCost += convert(row['total_cost'], row['currency'], row['amount_usd_snapshot'], row['usd_cup_rate_snapshot']) ?? 0;
+    }
+    final lotRows = await db.query('financial_transactions',
+      where: "reversed_by IS NULL AND category = 'lot_expense' AND kind = 'expense'");
+    double lotCost = 0;
+    for (final row in lotRows) {
+      lotCost += convert(row['amount'], row['currency'], row['amount_usd_snapshot'], row['usd_cup_rate_snapshot']) ?? 0;
+    }
+    return {
+      'animals': animals, 'lots': lots, 'stock': stockSacks,
+      'balance': income - expenses - feedCost,
+      'feed_cost': feedCost, 'lot_cost': lotCost,
+      'currency': currency, 'rate': currentRate,
+    };
   }
 
   @override
