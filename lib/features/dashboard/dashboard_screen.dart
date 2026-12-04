@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/database/app_database.dart';
 
 class DashboardScreen extends StatefulWidget {
+  static const Color forest = Color(0xFF173F35);
   const DashboardScreen({super.key, required this.onNavigate, required this.refreshToken});
   final ValueChanged<int> onNavigate;
   final int refreshToken;
@@ -38,16 +39,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
     });
   }
 
-  static const Color forest = Color(0xFF173F35);
-  static const Color gold = Color(0xFFD6A84F);
-
-
   Future<Map<String, Object?>> _loadMetrics() async {
     final db = await AppDatabase.instance.database;
     final animals = Sqflite.firstIntValue(await db.rawQuery("SELECT COUNT(*) FROM animals WHERE status = 'active'")) ?? 0;
     final lots = Sqflite.firstIntValue(await db.rawQuery("SELECT COUNT(*) FROM lots WHERE archived = 0")) ?? 0;
     final stock = await db.rawQuery("SELECT stock_sacks FROM feed_items");
-    final stockKg = stock.fold<double>(0, (sum, row) => sum + (double.tryParse(row['stock_sacks'] as String? ?? '0') ?? 0));
+    final stockSacks = stock.fold<double>(0, (sum, row) {
+      final raw = row['stock_sacks'];
+      final value = raw is num ? raw.toDouble() : double.tryParse(raw?.toString() ?? '') ?? 0;
+      return sum + value;
+    });
     final entries = await db.query('financial_transactions', columns: ['kind', 'amount_usd_snapshot']);
     double income = 0;
     double expenses = 0;
@@ -64,7 +65,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final currency = prefs.getString('display_currency') == 'cup' ? 'CUP' : 'USD';
     final rate = prefs.getDouble('eltoque_usd_cup');
     double display(double value) => currency == 'CUP' && rate != null ? value * rate : value;
-    return {'animals': animals, 'lots': lots, 'stock': stockKg, 'balance': income - expenses,
+    return {'animals': animals, 'lots': lots, 'stock': stockSacks, 'balance': income - expenses,
       'feed_cost': display(feedCost), 'lot_cost': display(lotCost), 'currency': currency, 'rate': rate};
   }
 
