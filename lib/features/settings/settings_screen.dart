@@ -82,7 +82,6 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
 
   Future<void> _saveCurrency(CurrencyCode? value) async {
     if (value == null) return;
-    final prefs = await SharedPreferences.getInstance();
     await CurrencyController.instance.setCurrency(value.name);
     if (mounted) setState(() => _currency = value);
   }
