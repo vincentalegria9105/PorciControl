@@ -65,7 +65,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     });
   }
 
-  late final List<Widget> _pages = [
+  List<Widget> get _pages => [
     DashboardScreen(refreshToken: _dashboardRefreshToken, onNavigate: (index) => setState(() { _selectedIndex = index; if (index == 0) _dashboardRefreshToken++; })),
     const FarmScreen(),
     const FeedScreen(),
