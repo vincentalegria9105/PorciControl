@@ -20,6 +20,74 @@ class _FarmScreenState extends State<FarmScreen> {
     ''');
   }
 
+  Future<void> _addAnimal(int lotId, String lotName) async {
+    final tag = TextEditingController();
+    final weight = TextEditingController();
+    String unit = 'kg';
+    String sex = 'unknown';
+    final key = GlobalKey<FormState>();
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, setDialog) => AlertDialog(
+        title: Text('Nuevo animal · $lotName'),
+        content: Form(
+          key: key,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            TextFormField(controller: tag, autofocus: true, decoration: const InputDecoration(labelText: 'Arete / identificación'), validator: (v) => v == null || v.trim().isEmpty ? 'Identificación obligatoria' : null),
+            const SizedBox(height: 10),
+            TextFormField(controller: weight, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Peso actual'), validator: (v) {
+              final n = double.tryParse((v ?? '').replaceAll(',', '.'));
+              return n == null || n <= 0 ? 'Introduce un peso válido' : null;
+            }),
+            const SizedBox(height: 10),
+            DropdownButtonFormField<String>(
+              value: unit,
+              decoration: const InputDecoration(labelText: 'Unidad de peso'),
+              items: const [DropdownMenuItem(value: 'kg', child: Text('Kilogramos (kg)')), DropdownMenuItem(value: 'lb', child: Text('Libras (lb)'))],
+              onChanged: (v) => setDialog(() => unit = v ?? 'kg'),
+            ),
+            const SizedBox(height: 10),
+            DropdownButtonFormField<String>(
+              value: sex,
+              decoration: const InputDecoration(labelText: 'Sexo'),
+              items: const [DropdownMenuItem(value: 'unknown', child: Text('Sin especificar')), DropdownMenuItem(value: 'female', child: Text('Hembra')), DropdownMenuItem(value: 'male', child: Text('Macho'))],
+              onChanged: (v) => setDialog(() => sex = v ?? 'unknown'),
+            ),
+          ]),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
+          FilledButton(onPressed: () { if (key.currentState!.validate()) Navigator.pop(ctx, true); }, child: const Text('Guardar animal')),
+        ],
+      )),
+    );
+    if (saved == true) {
+      final entered = double.parse(weight.text.replaceAll(',', '.'));
+      final kg = unit == 'lb' ? entered / 2.2046226218 : entered;
+      final db = await AppDatabase.instance.database;
+      final now = DateTime.now().toIso8601String();
+      try {
+        await db.insert('animals', {
+          'lot_id': lotId,
+          'tag': tag.text.trim(),
+          'sex': sex,
+          'entry_date': now,
+          'initial_weight_kg': kg.toStringAsFixed(3),
+          'current_weight_kg': kg.toStringAsFixed(3),
+          'created_at': now,
+        });
+        if (mounted) {
+          setState(() {});
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Animal registrado correctamente.')));
+        }
+      } catch (_) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('No se pudo guardar. Comprueba que el arete no esté repetido.')));
+      }
+    }
+    tag.dispose();
+    weight.dispose();
+  }
+
   Future<void> _addLot() async {
     final name = TextEditingController();
     final breed = TextEditingController();
@@ -120,6 +188,7 @@ class _FarmScreenState extends State<FarmScreen> {
                       title: Text(lot['name'] as String, style: const TextStyle(fontWeight: FontWeight.w800)),
                       subtitle: Text('${lot['breed'] ?? 'Raza sin especificar'} · ${lot['animal_count']} animales'),
                       trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () => _addAnimal(lot['id'] as int, lot['name'] as String),
                     ),
                   )),
               ],
