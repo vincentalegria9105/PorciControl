@@ -1,4 +1,4 @@
-name: Flutter CI
+name: Flutter CI and Preview
 
 on:
   push:
@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 jobs:
-  validate-and-build:
+  validate-build-preview:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -18,17 +18,40 @@ jobs:
         with:
           channel: stable
           cache: true
+      - name: Generate Android platform project
+        run: flutter create --platforms=android --project-name porci_control .
       - name: Install dependencies
         run: flutter pub get
       - name: Analyze
         run: flutter analyze
       - name: Run tests
         run: flutter test
-      - name: Build Android APK
+      - name: Build release APK
         run: flutter build apk --release
+      - name: Build debug APK for emulator preview
+        run: flutter build apk --debug
+      - name: Capture app screenshot
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          profile: pixel_6
+          script: |
+            adb install build/app/outputs/flutter-apk/app-debug.apk
+            adb shell am start -n com.example.porci_control/.MainActivity
+            sleep 8
+            mkdir -p screenshots
+            adb shell screencap -p /sdcard/porcicontrol-home.png
+            adb pull /sdcard/porcicontrol-home.png screenshots/porcicontrol-home.png
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: PorciControl-apk
           path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+      - name: Upload screenshot preview
+        uses: actions/upload-artifact@v4
+        with:
+          name: PorciControl-screenshot-preview
+          path: screenshots/porcicontrol-home.png
           if-no-files-found: error
