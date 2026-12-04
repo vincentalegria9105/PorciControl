@@ -1,6 +1,11 @@
 // ignore_for_file: deprecated_member_use
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../features/dashboard/dashboard_screen.dart';
 import '../features/farm/farm_screen.dart';
@@ -8,6 +13,7 @@ import '../features/feed/feed_screen.dart';
 import '../features/finance/finance_screen.dart';
 import '../features/settings/settings_screen.dart';
 import '../core/services/theme_controller.dart';
+import '../core/services/el_toque_rate_service.dart';
 
 class AppShell extends StatefulWidget {
   const AppShell({super.key});
@@ -15,13 +21,46 @@ class AppShell extends StatefulWidget {
   State<AppShell> createState() => _AppShellState();
 }
 
-class _AppShellState extends State<AppShell> {
+class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
+  StreamSubscription<dynamic>? _connectivitySubscription;
+  static const _secureStorage = FlutterSecureStorage();
+
+  Future<void> _refreshRateSilently() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final token = await _secureStorage.read(key: 'eltoque_api_token');
+      if (token == null || token.trim().isEmpty) return;
+      final rate = await ElToqueRateService().fetchUsdCup(token);
+      await prefs.setDouble('eltoque_usd_cup', rate.cupPerUsd);
+      await prefs.setString('eltoque_rate_date', rate.fetchedAt.toIso8601String());
+    } catch (_) {
+      // Keep the last cached/manual rate when offline or the API is unavailable.
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _refreshRateSilently();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _connectivitySubscription?.cancel();
+    super.dispose();
+  }
   int _selectedIndex = 0;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     ThemeController.instance.load();
+    _refreshRateSilently();
+    _connectivitySubscription = Connectivity().onConnectivityChanged.listen((dynamic result) {
+      final connected = result is List ? result.any((item) => item != ConnectivityResult.none) : result != ConnectivityResult.none;
+      if (connected) _refreshRateSilently();
+    });
   }
 
   late final List<Widget> _pages = [
