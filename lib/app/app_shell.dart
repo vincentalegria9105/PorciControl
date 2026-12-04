@@ -51,6 +51,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     super.dispose();
   }
   int _selectedIndex = 0;
+  int _dashboardRefreshToken = 0;
 
   @override
   void initState() {
@@ -65,7 +66,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   }
 
   late final List<Widget> _pages = [
-    DashboardScreen(onNavigate: (index) => setState(() => _selectedIndex = index)),
+    DashboardScreen(refreshToken: _dashboardRefreshToken, onNavigate: (index) => setState(() { _selectedIndex = index; if (index == 0) _dashboardRefreshToken++; })),
     const FarmScreen(),
     const FeedScreen(),
     const FinanceScreen(),
@@ -77,7 +78,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     body: IndexedStack(index: _selectedIndex, children: _pages),
     bottomNavigationBar: NavigationBar(
       selectedIndex: _selectedIndex,
-      onDestinationSelected: (index) => setState(() => _selectedIndex = index),
+      onDestinationSelected: (index) => setState(() { _selectedIndex = index; if (index == 0) _dashboardRefreshToken++; }),
       destinations: const [
         NavigationDestination(icon: Icon(Icons.space_dashboard_rounded), selectedIcon: Icon(Icons.space_dashboard), label: 'Inicio'),
         NavigationDestination(icon: Icon(Icons.pets_outlined), selectedIcon: Icon(Icons.pets_rounded), label: 'Granja'),
