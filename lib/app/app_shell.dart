@@ -13,6 +13,7 @@ import '../features/feed/feed_screen.dart';
 import '../features/finance/finance_screen.dart';
 import '../features/settings/settings_screen.dart';
 import '../core/services/theme_controller.dart';
+import '../core/services/currency_controller.dart';
 import '../core/services/el_toque_rate_service.dart';
 
 class AppShell extends StatefulWidget {
@@ -58,6 +59,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     ThemeController.instance.load();
+    CurrencyController.instance.load();
     _refreshRateSilently();
     _connectivitySubscription = Connectivity().onConnectivityChanged.listen((dynamic result) {
       final connected = result is List ? result.any((item) => item != ConnectivityResult.none) : result != ConnectivityResult.none;
@@ -65,17 +67,19 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     });
   }
 
-  List<Widget> get _pages => [
-    DashboardScreen(refreshToken: _dashboardRefreshToken, onNavigate: (index) => setState(() { _selectedIndex = index; if (index == 0) _dashboardRefreshToken++; })),
-    const FarmScreen(),
-    const FeedScreen(),
-    const FinanceScreen(),
-    const SettingsScreen(),
+  List<Widget> _pages(String currency) => [
+    DashboardScreen(key: ValueKey('dashboard-$currency'), refreshToken: _dashboardRefreshToken, onNavigate: (index) => setState(() { _selectedIndex = index; if (index == 0) _dashboardRefreshToken++; })),
+    FarmScreen(key: ValueKey('farm-$currency')),
+    FeedScreen(key: ValueKey('feed-$currency')),
+    FinanceScreen(key: ValueKey('finance-$currency')),
+    SettingsScreen(key: ValueKey('settings-$currency')),
   ];
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    body: IndexedStack(index: _selectedIndex, children: _pages),
+  Widget build(BuildContext context) => ValueListenableBuilder<String>(
+    valueListenable: CurrencyController.instance.currency,
+    builder: (context, currency, _) => Scaffold(
+    body: IndexedStack(index: _selectedIndex, children: _pages(currency)),
     bottomNavigationBar: NavigationBar(
       selectedIndex: _selectedIndex,
       onDestinationSelected: (index) => setState(() { _selectedIndex = index; if (index == 0) _dashboardRefreshToken++; }),
@@ -87,5 +91,5 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         NavigationDestination(icon: Icon(Icons.tune_rounded), label: 'Ajustes'),
       ],
     ),
-  );
+  ));
 }
