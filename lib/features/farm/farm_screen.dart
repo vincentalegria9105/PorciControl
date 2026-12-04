@@ -126,6 +126,7 @@ class _FarmScreenState extends State<FarmScreen> {
     final currency = prefs.getString('display_currency') == 'cup' ? 'CUP' : 'USD';
     int lotId = lots.first['id'] as int;
     List<Map<String, Object?>> animals = await db.query('animals', where: "lot_id = ? AND status = 'active'", whereArgs: [lotId], orderBy: 'tag');
+    if (!mounted) return;
     final selected = <int>{};
     final price = TextEditingController();
     final key = GlobalKey<FormState>();
