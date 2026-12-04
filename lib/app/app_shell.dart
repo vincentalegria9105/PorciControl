@@ -53,6 +53,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   }
   int _selectedIndex = 0;
   int _dashboardRefreshToken = 0;
+  int _financeRefreshToken = 0;
 
   @override
   void initState() {
@@ -68,10 +69,10 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   }
 
   List<Widget> _pages(String currency) => [
-    DashboardScreen(key: ValueKey('dashboard-$currency'), refreshToken: _dashboardRefreshToken, onNavigate: (index) => setState(() { _selectedIndex = index; if (index == 0) _dashboardRefreshToken++; })),
+    DashboardScreen(key: ValueKey('dashboard-$currency'), refreshToken: _dashboardRefreshToken, onNavigate: (index) => setState(() { _selectedIndex = index; if (index == 0) _dashboardRefreshToken++; if (index == 3) _financeRefreshToken++; })),
     FarmScreen(key: ValueKey('farm-$currency')),
     FeedScreen(key: ValueKey('feed-$currency')),
-    FinanceScreen(key: ValueKey('finance-$currency')),
+    FinanceScreen(key: ValueKey('finance-$currency-$_financeRefreshToken')),
     SettingsScreen(key: ValueKey('settings-$currency')),
   ];
 
@@ -82,7 +83,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     body: IndexedStack(index: _selectedIndex, children: _pages(currency)),
     bottomNavigationBar: NavigationBar(
       selectedIndex: _selectedIndex,
-      onDestinationSelected: (index) => setState(() { _selectedIndex = index; if (index == 0) _dashboardRefreshToken++; }),
+      onDestinationSelected: (index) => setState(() { _selectedIndex = index; if (index == 0) _dashboardRefreshToken++; if (index == 3) _financeRefreshToken++; }),
       destinations: const [
         NavigationDestination(icon: Icon(Icons.space_dashboard_rounded), selectedIcon: Icon(Icons.space_dashboard), label: 'Inicio'),
         NavigationDestination(icon: Icon(Icons.pets_outlined), selectedIcon: Icon(Icons.pets_rounded), label: 'Granja'),
