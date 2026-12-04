@@ -13,7 +13,7 @@ class AppDatabase {
     final root = await getDatabasesPath();
     _database = await openDatabase(
       p.join(root, 'porcicontrol.db'),
-      version: 3,
+      version: 4,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -31,6 +31,9 @@ class AppDatabase {
           await db.execute("ALTER TABLE feed_movements ADD COLUMN total_cost TEXT NOT NULL DEFAULT '0'");
           await db.execute("ALTER TABLE feed_movements ADD COLUMN usd_cup_rate_snapshot TEXT");
           await db.execute("ALTER TABLE feed_movements ADD COLUMN amount_usd_snapshot TEXT");
+        }
+        if (oldVersion < 4) {
+          await db.execute("ALTER TABLE animals ADD COLUMN pig_color TEXT NOT NULL DEFAULT 'blanco'");
         }
       },
       onCreate: (db, version) async {
@@ -54,6 +57,7 @@ class AppDatabase {
             lot_id INTEGER NOT NULL REFERENCES lots(id),
             tag TEXT NOT NULL UNIQUE,
             sex TEXT NOT NULL DEFAULT 'unknown',
+            pig_color TEXT NOT NULL DEFAULT 'blanco',
             birth_date TEXT,
             entry_date TEXT NOT NULL,
             initial_weight_kg TEXT NOT NULL DEFAULT '0',
