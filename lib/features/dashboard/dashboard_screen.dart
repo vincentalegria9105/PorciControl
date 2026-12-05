@@ -93,13 +93,24 @@ class _DashboardScreenState extends State<DashboardScreen> {
       return null;
     }
 
-    // Mismo criterio que Finanzas: gastos financieros (incluida molienda)
-    // más compras e inventario inicial de alimento. No contar consumos otra vez.
+    // Desglose idéntico al informe de Finanzas. La portada solo muestra
+    // la suma unificada; la molienda permanece como gasto separado en el registro.
     final entries = await db.query('financial_transactions', where: 'reversed_by IS NULL');
-    double financialExpenses = 0;
+    double millingExpenses = 0;
+    double lotExpenses = 0;
+    double otherExpenses = 0;
     for (final entry in entries) {
+      if (entry['kind'] != 'expense') continue;
       final amount = convert(entry['amount'], entry['currency'], entry['amount_usd_snapshot'], entry['usd_cup_rate_snapshot']);
-      if (amount != null && entry['kind'] == 'expense') financialExpenses += amount;
+      if (amount == null) continue;
+      final category = entry['category']?.toString() ?? '';
+      if (category == 'feed_milling') {
+        millingExpenses += amount;
+      } else if (category == 'lot_expense') {
+        lotExpenses += amount;
+      } else {
+        otherExpenses += amount;
+      }
     }
     final feedRows = await db.rawQuery("""
       SELECT total_cost, currency, amount_usd_snapshot, usd_cup_rate_snapshot
@@ -110,7 +121,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
     for (final row in feedRows) {
       feedPurchases += convert(row['total_cost'], row['currency'], row['amount_usd_snapshot'], row['usd_cup_rate_snapshot']) ?? 0;
     }
-    final totalExpenses = financialExpenses + feedPurchases;
+    // Compra de alimento + molienda + gastos de lotes + otros gastos.
+    final totalExpenses = feedPurchases + millingExpenses + lotExpenses + otherExpenses;
     return {
       'animals': animals, 'sold': sold, 'lots': lots, 'stock': stockSacks,
       'total_expenses': totalExpenses,
