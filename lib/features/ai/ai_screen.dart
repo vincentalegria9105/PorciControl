@@ -108,7 +108,7 @@ class _AiScreenState extends State<AiScreen> {
       'previous_cost': previousCost,
       'change': change,
       'has_data': hasFeedData,
-      'period_start': start,
+      'period_start': start.toIso8601String(),
       'period_end': now.toIso8601String(),
     };
     final updatedAt = DateTime.now().toIso8601String();
