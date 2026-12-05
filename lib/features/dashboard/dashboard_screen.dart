@@ -93,19 +93,24 @@ class _DashboardScreenState extends State<DashboardScreen> {
       return null;
     }
 
+    // Mismo criterio que Finanzas: gastos financieros (incluida molienda)
+    // más compras e inventario inicial de alimento. No contar consumos otra vez.
     final entries = await db.query('financial_transactions', where: 'reversed_by IS NULL');
-    double expenses = 0;
+    double financialExpenses = 0;
     for (final entry in entries) {
       final amount = convert(entry['amount'], entry['currency'], entry['amount_usd_snapshot'], entry['usd_cup_rate_snapshot']);
-      if (amount == null) continue;
-      if (entry['kind'] == 'expense') expenses += amount;
+      if (amount != null && entry['kind'] == 'expense') financialExpenses += amount;
     }
-    final feedRows = await db.rawQuery("SELECT total_cost, currency, amount_usd_snapshot, usd_cup_rate_snapshot FROM feed_movements WHERE movement_type = 'purchase'");
-    double feedCost = 0;
+    final feedRows = await db.rawQuery("""
+      SELECT total_cost, currency, amount_usd_snapshot, usd_cup_rate_snapshot
+      FROM feed_movements
+      WHERE movement_type IN ('purchase', 'opening_balance')
+    """);
+    double feedPurchases = 0;
     for (final row in feedRows) {
-      feedCost += convert(row['total_cost'], row['currency'], row['amount_usd_snapshot'], row['usd_cup_rate_snapshot']) ?? 0;
+      feedPurchases += convert(row['total_cost'], row['currency'], row['amount_usd_snapshot'], row['usd_cup_rate_snapshot']) ?? 0;
     }
-    final totalExpenses = expenses + feedCost;
+    final totalExpenses = financialExpenses + feedPurchases;
     return {
       'animals': animals, 'sold': sold, 'lots': lots, 'stock': stockSacks,
       'total_expenses': totalExpenses,
