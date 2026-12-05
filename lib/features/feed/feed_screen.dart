@@ -13,6 +13,22 @@ class FeedScreen extends StatefulWidget {
 }
 
 class _FeedScreenState extends State<FeedScreen> {
+  static const List<String> _feedOptions = [
+    'Pienso Inicio',
+    'Pienso Ceba',
+    'Pienso Criollo',
+    'Soya',
+    'Trigo',
+    'Aflecho',
+    'Paja de Arroz',
+    'Punta de Arroz',
+    'Maíz Grano',
+    'Arina de Maíz',
+    'Arida de Trigo',
+    'Yuca',
+    'Sorgo',
+  ];
+
   String _displayCurrency = 'USD';
   double? _exchangeRate;
 
@@ -210,27 +226,91 @@ class _FeedScreenState extends State<FeedScreen> {
   }
 
   Future<void> _addFeed() async {
-    final name = TextEditingController();
+    String? selectedFeed;
     final sacks = TextEditingController(text: '1');
     final totalCost = TextEditingController(text: '0');
     final key = GlobalKey<FormState>();
     final prefs = await SharedPreferences.getInstance();
     final currency = prefs.getString('display_currency') == 'cup' ? 'CUP' : 'USD';
     if (!mounted) return;
-    final saved = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
-      title: const Text('Agregar alimento'),
-      content: Form(key: key, child: Column(mainAxisSize: MainAxisSize.min, children: [
-        TextFormField(controller: name, decoration: const InputDecoration(labelText: 'Nombre del alimento'), validator: (v) => v == null || v.trim().isEmpty ? 'Campo obligatorio' : null),
-        const SizedBox(height: 10),
-        TextFormField(controller: sacks, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Cantidad de sacos'), validator: _positiveNumber),
-        const SizedBox(height: 10),
-        TextFormField(controller: totalCost, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: 'Costo total ($currency)'), validator: _positiveOrZero),
-        const SizedBox(height: 8),
-        Text('El costo por saco se calculará automáticamente en $currency.', style: const TextStyle(fontSize: 12)),
-      ])),
-      actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')), FilledButton(onPressed: () { if (key.currentState!.validate()) Navigator.pop(ctx, true); }, child: const Text('Guardar'))],
-    ));
-    if (saved == true) {
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialog) => AlertDialog(
+          title: const Row(
+            children: [
+              Icon(Icons.inventory_2_outlined, color: Color(0xFFC9A64B)),
+              SizedBox(width: 10),
+              Text('Agregar alimento'),
+            ],
+          ),
+          content: Form(
+            key: key,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DropdownButtonFormField<String>(
+                  value: selectedFeed,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Tipo de alimento',
+                    hintText: 'Selecciona de la lista',
+                    prefixIcon: Icon(Icons.grain_rounded),
+                  ),
+                  items: _feedOptions
+                      .map((food) => DropdownMenuItem<String>(
+                            value: food,
+                            child: Text(food, overflow: TextOverflow.ellipsis),
+                          ))
+                      .toList(),
+                  onChanged: (value) => setDialog(() => selectedFeed = value),
+                  validator: (value) => value == null ? 'Selecciona un alimento' : null,
+                ),
+                const SizedBox(height: 14),
+                TextFormField(
+                  controller: sacks,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: const InputDecoration(
+                    labelText: 'Cantidad de sacos',
+                    prefixIcon: Icon(Icons.inventory_outlined),
+                  ),
+                  validator: _positiveNumber,
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: totalCost,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: InputDecoration(
+                    labelText: 'Costo total ($currency)',
+                    prefixIcon: const Icon(Icons.payments_outlined),
+                  ),
+                  validator: _positiveOrZero,
+                ),
+                const SizedBox(height: 10),
+                const Text(
+                  'El costo por saco se calculará automáticamente.',
+                  style: TextStyle(fontSize: 12, color: Color(0xFF9AA79F)),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton.icon(
+              onPressed: () {
+                if (key.currentState!.validate()) Navigator.pop(ctx, true);
+              },
+              icon: const Icon(Icons.check_rounded),
+              label: const Text('Guardar'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (saved == true && selectedFeed != null) {
       final count = double.parse(sacks.text.replaceAll(',', '.'));
       final cost = double.parse(totalCost.text.replaceAll(',', '.'));
       final perSack = cost / count;
@@ -238,7 +318,7 @@ class _FeedScreenState extends State<FeedScreen> {
       await db.transaction((txn) async {
         final now = DateTime.now().toIso8601String();
         final id = await txn.insert('feed_items', {
-          'name': name.text.trim(), 'stock_kg': '0', 'average_cost_per_kg': '0',
+          'name': selectedFeed!, 'stock_kg': '0', 'average_cost_per_kg': '0',
           'stock_sacks': count.toStringAsFixed(3), 'average_cost_per_sack': perSack.toStringAsFixed(4),
           'currency': currency, 'created_at': now,
         });
@@ -253,7 +333,8 @@ class _FeedScreenState extends State<FeedScreen> {
       });
       if (mounted) setState(() {});
     }
-    name.dispose(); sacks.dispose(); totalCost.dispose();
+    sacks.dispose();
+    totalCost.dispose();
   }
 
   String? _positiveNumber(String? value) {
@@ -286,15 +367,46 @@ class _FeedScreenState extends State<FeedScreen> {
             children: [
               Container(
                 padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(color: const Color(0xFF173F35), borderRadius: BorderRadius.circular(22)),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [Color(0xFF205747), Color(0xFF102D26)],
+                  ),
+                  borderRadius: BorderRadius.circular(22),
+                  border: Border.all(color: const Color(0xFFC9A64B).withOpacity(0.35)),
+                  boxShadow: [
+                    BoxShadow(
+                      color: const Color(0xFF173F35).withOpacity(0.16),
+                      blurRadius: 16,
+                      offset: const Offset(0, 7),
+                    ),
+                  ],
+                ),
+                child: Row(
                   children: [
-                    const Text('Sacos disponibles', style: TextStyle(color: Color(0xFFDCE8E0))),
-                    const SizedBox(height: 6),
-                    Text('${totalSacks.toStringAsFixed(2)} sacos', style: const TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w800)),
-                    const SizedBox(height: 5),
-                    Text('${items.length} tipos de alimento registrados', style: const TextStyle(color: Color(0xFFDCE8E0))),
+                    Container(
+                      width: 52,
+                      height: 52,
+                      decoration: BoxDecoration(
+                        color: Colors.white.withOpacity(0.10),
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: const Icon(Icons.grass_rounded, color: Color(0xFFE0C16A), size: 29),
+                    ),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text('Sacos disponibles', style: TextStyle(color: Color(0xFFDCE8E0), fontSize: 13)),
+                          const SizedBox(height: 4),
+                          Text('${totalSacks.toStringAsFixed(2)} sacos', style: const TextStyle(color: Colors.white, fontSize: 29, fontWeight: FontWeight.w800)),
+                          const SizedBox(height: 3),
+                          Text('${items.length} tipos de alimento registrados', style: const TextStyle(color: Color(0xFFDCE8E0), fontSize: 12)),
+                        ],
+                      ),
+                    ),
                   ],
                 ),
               ),
