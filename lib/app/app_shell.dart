@@ -59,6 +59,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   int _selectedIndex = 0;
   int _dashboardRefreshToken = 0;
   int _financeRefreshToken = 0;
+  int _aiRefreshToken = 0;
 
   @override
   void initState() {
@@ -74,11 +75,11 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   }
 
   List<Widget> _pages(String currency) => [
-    DashboardScreen(key: ValueKey('dashboard-$currency'), refreshToken: _dashboardRefreshToken, onNavigate: (index) => setState(() { _selectedIndex = index; if (index == 0) _dashboardRefreshToken++; if (index == 3) _financeRefreshToken++; })),
+    DashboardScreen(key: ValueKey('dashboard-$currency'), refreshToken: _dashboardRefreshToken, onNavigate: (index) => setState(() { _selectedIndex = index; if (index == 0) _dashboardRefreshToken++; if (index == 3) _financeRefreshToken++; if (index == 4) _aiRefreshToken++; })),
     FarmScreen(key: ValueKey('farm-$currency')),
     FeedScreen(key: ValueKey('feed-$currency')),
     FinanceScreen(key: ValueKey('finance-$currency-$_financeRefreshToken')),
-    const AiScreen(key: ValueKey('ai-assistant')),
+    AiScreen(key: ValueKey('ai-assistant'), refreshToken: _aiRefreshToken),
     const SettingsScreen(),
   ];
 
@@ -89,7 +90,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     body: IndexedStack(index: _selectedIndex, children: _pages(currency)),
     bottomNavigationBar: NavigationBar(
       selectedIndex: _selectedIndex,
-      onDestinationSelected: (index) => setState(() { _selectedIndex = index; if (index == 0) _dashboardRefreshToken++; if (index == 3) _financeRefreshToken++; }),
+      onDestinationSelected: (index) => setState(() { _selectedIndex = index; if (index == 0) _dashboardRefreshToken++; if (index == 3) _financeRefreshToken++; if (index == 4) _aiRefreshToken++; }),
       destinations: const [
         NavigationDestination(icon: Icon(Icons.space_dashboard_rounded), selectedIcon: Icon(Icons.space_dashboard), label: 'Inicio'),
         NavigationDestination(icon: Icon(Icons.pets_outlined), selectedIcon: Icon(Icons.pets_rounded), label: 'Granja'),
