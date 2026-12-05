@@ -1,6 +1,7 @@
 // ignore_for_file: deprecated_member_use
 
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
@@ -48,7 +49,20 @@ class _AiScreenState extends State<AiScreen> {
 
   void _refresh() => setState(() => _analysis = _analyze());
 
+  Future<Map<String, Object?>> _loadCachedAnalysis() async {
+    final db = await AppDatabase.instance.database;
+    final rows = await db.query('app_settings', where: 'key = ?', whereArgs: ['ai_last_analysis'], limit: 1);
+    if (rows.isEmpty) throw StateError('No hay un análisis guardado todavía.');
+    final decoded = jsonDecode(rows.first['value'] as String) as Map<String, dynamic>;
+    return {
+      ...decoded,
+      'cached': true,
+      'updated_at': rows.first['updated_at']?.toString() ?? '',
+    };
+  }
+
   Future<Map<String, Object?>> _analyze() async {
+    try {
     final db = await AppDatabase.instance.database;
     final now = DateTime.now();
     final start = DateTime(now.year, now.month, now.day).subtract(const Duration(days: 7));
@@ -84,7 +98,7 @@ class _AiScreenState extends State<AiScreen> {
     final previousQuantity = compareKg ? previousKg : previousSacks;
     final change = previousQuantity > 0 ? ((recentQuantity - previousQuantity) / previousQuantity) * 100 : null;
 
-    return {
+    final result = <String, Object?>{
       'recent_kg': recentKg,
       'previous_kg': previousKg,
       'recent_sacks': recentSacks,
@@ -95,8 +109,18 @@ class _AiScreenState extends State<AiScreen> {
       'change': change,
       'has_data': hasFeedData,
       'period_start': start,
-      'period_end': now,
+      'period_end': now.toIso8601String(),
     };
+    final updatedAt = DateTime.now().toIso8601String();
+    await db.insert('app_settings', {
+      'key': 'ai_last_analysis',
+      'value': jsonEncode(result),
+      'updated_at': updatedAt,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+    return {...result, 'cached': false, 'updated_at': updatedAt};
+    } catch (_) {
+      return _loadCachedAnalysis();
+    }
   }
 
   @override
@@ -131,6 +155,7 @@ class _AiScreenState extends State<AiScreen> {
         final recentCost = data['recent_cost'] as double;
         final previousCost = data['previous_cost'] as double;
         final hasData = data['has_data'] as bool;
+        final updatedAt = DateTime.tryParse(data['updated_at']?.toString() ?? '');
         final recommendations = <_Recommendation>[];
 
         if (!hasData || (recentKg == 0 && recentSacks == 0 && previousKg == 0)) {
@@ -190,6 +215,16 @@ class _AiScreenState extends State<AiScreen> {
                 Text('Analiza tus registros y encuentra señales de gasto o consumo fuera de lo habitual.', style: TextStyle(color: Color(0xFFDCE8E0), height: 1.4)),
               ]),
             ),
+            const SizedBox(height: 10),
+            Text(
+              data['cached'] == true
+                  ? 'Sin conexión o sin acceso a los registros: mostrando el último análisis guardado.'
+                  : 'Análisis local actualizado automáticamente.',
+              style: TextStyle(fontSize: 12, color: data['cached'] == true ? Colors.orange.shade800 : Colors.green.shade800, fontWeight: FontWeight.w600),
+            ),
+            if (updatedAt != null)
+              Text('Última actualización: ${updatedAt.toLocal().toString().substring(0, 16)}',
+                style: const TextStyle(fontSize: 11, color: Colors.grey)),
             const SizedBox(height: 16),
             const Text('Recomendaciones para tu granja', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
             const SizedBox(height: 10),
