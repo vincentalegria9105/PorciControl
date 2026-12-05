@@ -12,7 +12,8 @@ const Color _forest = Color(0xFF173F35);
 const Color _gold = Color(0xFFE3BD70);
 
 class AiScreen extends StatefulWidget {
-  const AiScreen({super.key});
+  const AiScreen({super.key, required this.refreshToken});
+  final int refreshToken;
   @override
   State<AiScreen> createState() => _AiScreenState();
 }
@@ -31,6 +32,12 @@ class _AiScreenState extends State<AiScreen> {
           : result != ConnectivityResult.none;
       if (connected && mounted) _refresh();
     });
+  }
+
+  @override
+  void didUpdateWidget(covariant AiScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.refreshToken != widget.refreshToken) _refresh();
   }
 
   @override
