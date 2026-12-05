@@ -79,7 +79,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     FarmScreen(key: ValueKey('farm-$currency')),
     FeedScreen(key: ValueKey('feed-$currency')),
     FinanceScreen(key: ValueKey('finance-$currency-$_financeRefreshToken')),
-    AiScreen(key: ValueKey('ai-assistant'), refreshToken: _aiRefreshToken),
+    AiScreen(key: const ValueKey('ai-assistant'), refreshToken: _aiRefreshToken),
     const SettingsScreen(),
   ];
 
